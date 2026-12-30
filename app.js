@@ -76,7 +76,39 @@ function notice(message){
  clearTimeout(timer);const el=document.getElementById('message');el.textContent=message;el.hidden=false
  timer=setTimeout(()=>el.hidden=true,6500)
 }
-function go(p,id){
+// Page history stays in memory and is isolated by account and classroom.
+let backPages=[],forwardPages=[],navigationScope=null
+const pageScope=()=>[session?.uid??'guest',session?.admin?'admin':session?.manager?'manager':account?'faculty':'guest',ci>=0?account?.classes[ci]?.uuid:''].join('|')
+function syncNavigationScope(){
+ const scope=pageScope()
+ if(scope!==navigationScope){navigationScope=scope;backPages=[];forwardPages=[];return false}
+ return true
+}
+const pageState=()=>({page,person,day,filter,query,kind,focusTopic,activeType,reviewGroup:[...reviewGroup],report,attendancePeriod,pick:[...pick]})
+function navigateHistory(direction){
+ if(busy||!syncNavigationScope())return
+ const from=direction<0?backPages:forwardPages,to=direction<0?forwardPages:backPages
+ if(!from.length)return
+ const next=from.pop();to.push(pageState())
+ go(next.page,next.person,true)
+ ;({person,day,filter,query,kind,focusTopic,activeType,reviewGroup,report,attendancePeriod,pick}=next)
+ if(ci>=0&&page==='Student profile'&&!c.students.some(a=>a.id===person&&a.enrolled<=day))page='Students'
+ if(ci>=0&&page==='Plan intervention'&&!c.students.some(a=>reviewGroup.includes(a.id)&&a.enrolled<=day))page='Interventions'
+ render();scrollTo(0,0)
+}
+function navigationButtons(){
+ const arrow=(label,direction,disabled)=>h('button',{type:'button',className:'history-arrow','aria-label':label,title:label,disabled,onClick:()=>navigateHistory(direction)},h('svg',{viewBox:'0 0 24 24',width:20,height:20,fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:direction<0?'M19 12H5m7-7-7 7 7 7':'M5 12h14m-7-7 7 7-7 7'})))
+ return h('nav',{className:'history-nav','aria-label':'Page history'},arrow('Go back',-1,!backPages.length),arrow('Go forward',1,!forwardPages.length))
+}
+const brandedNavigation=()=>box('branded-navigation',navigationButtons(),brand())
+function go(p,id,fromHistory=false){
+ if(!fromHistory){
+  const sameScope=syncNavigationScope()
+  if(sameScope&&(p!==page||(id!=null&&id!==person))){
+   backPages.push(pageState());if(backPages.length>100)backPages.shift();forwardPages=[]
+  }
+ }
+
  if(p==='Classrooms'&&session?.admin){account.name='Administrator';account.classes=[];adminFilter='';adminAssign=''}
  if(p==='Classrooms')loaded=null
  if(p==='Attendance')attendancePeriod=0
@@ -84,7 +116,7 @@ function go(p,id){
  if(p==='Manager login'||p==='Manager recovery'||p==='Admin login'||p==='Admin recovery'||p==='Faculty login'||p==='Recover account'||p==='Faculty registration'||p==='Reset password')authKey++;page=p;if(id!=null)person=id;filter='';query='';loaded=null;focusTopic='';reviewGroup=[];assignmentCount=1;assignmentValues={};pick=[];recoveryCode=''
  if(p==='Classrooms'){ci=-1;c=null;students=[];student=null;person='';report='Academic progress';activeType='Test';cache=null}
  if(p==='Data management')kind=session?.admin?'Roster':'Test'
- render();scrollTo(0,0)
+ if(!fromHistory){render();scrollTo(0,0)}
 }
 async function task(fn){
  if(busy)return
@@ -103,7 +135,7 @@ async function logout(){
  adminFilter=adminAssign='';directory=[];allClasses=[]
  if(channel){await client.removeChannel(channel);channel=null}
  if(client)await client.auth.signOut({scope:'local'})
- cache=account=session=c=student=null;students=[];ci=-1;person='';day=today();go('Faculty login')
+ cache=account=session=c=student=null;students=[];ci=-1;person='';day=today();navigationScope=null;go('Faculty login')
 }
 const emailField=()=>field('Faculty email',req('email','',{type:'email',autoComplete:'email'}))
 function passwordField(name='password',label='Password'){
@@ -120,7 +152,7 @@ function loginPage(){
  const result=await loginAccount(v.email,v.password)
  if(!result)await enterFaculty()
  })
- return box('entry',box('brandrail',brand(),box('radarArt',...Array.from({length:5},(_,i)=>box('arc arc'+i)),box('sweep'),box('point'))),
+ return box('entry',box('brandrail',brandedNavigation(),box('radarArt',...Array.from({length:5},(_,i)=>box('arc arc'+i)),box('sweep'),box('point'))),
  box('authside',box('auth',sm('FACULTY PORTAL'),title(login?greeting():page),
  form(signIn,!reset&&emailField(),(login||reset)&&passwordField('password',login?'Password':'New password (8+ characters)'),login&&link('Forgot password?',()=>go('Recover account')),submit(login?'Sign in':reset?'Update password':'Send recovery link',!client)),
  login?link('Register as faculty',()=>go('Faculty registration')):link('Back to login',()=>go('Faculty login')),
@@ -171,7 +203,7 @@ function register(){
  })
  }catch(e){notice(e.message)}
  }
- return box('setup',row(brand(),row(link(registration?'Back to login':'Classrooms',back),!registration&&btn('Sign out',logout))),panel(page,form(create,
+ return box('setup',row(brandedNavigation(),row(link(registration?'Back to login':'Classrooms',back),!registration&&btn('Sign out',logout))),panel(page,form(create,
  registration?box('equal',field('Full name',req('name',v.name)),field('Faculty email',req('email',v.email,{type:'email'})),field('Password (8+ characters)',req('password',v.password,{type:'password',minLength:8})),field('Confirm password',req('confirm',v.confirm,{type:'password',minLength:8})))
  :[row(b('Teaching assignments'),row(assignmentCount>1&&link('Remove last',e=>update(e,-1)),link('+ Add another class',e=>update(e,1)))),fields,!catalogue.length&&txt('Subject catalogue is awaiting setup.')],
  row(btn('Cancel',back),submit(registration?'Create faculty account':'Save assignments',!registration&&!catalogue.length)))))
@@ -187,11 +219,11 @@ function classroomPage(){
  options=options.filter(x=>(i===0?years[x.year-1]:x[k])===pick[i])
  return el
  })
- return box('setup',row(brand(),row(link('Refresh',()=>task(async()=>{await loadAssignments();go('Classrooms')})),btn('Sign out',logout))),title(greeting()),panel('Choose classroom',box('picks',controls),row(link('+ Add teaching assignment',()=>go('Add classroom')),main('Open classroom',()=>task(async()=>{const index=account.classes.indexOf(options[0]);await openFacultyClass(index)}),!options.length))))
+ return box('setup',row(brandedNavigation(),row(link('Refresh',()=>task(async()=>{await loadAssignments();go('Classrooms')})),btn('Sign out',logout))),title(greeting()),panel('Choose classroom',box('picks',controls),row(link('+ Add teaching assignment',()=>go('Add classroom')),main('Open classroom',()=>task(async()=>{const index=account.classes.indexOf(options[0]);await openFacultyClass(index)}),!options.length))))
 }
 const classroomName=()=>[years[c.year-1],c.dept,c.section,c.subject].join(' · ')
 const band=a=>chip(bands[a.band],colors[a.band])
-const datePicker=()=>field('Record date',req('date',day,{type:'date',min:c.start,max:c.start>today()?c.start:today(),onChange:e=>{if(e.target.value&&e.target.validity.valid){day=e.target.value;loaded=null;focusTopic='';attendancePeriod=0;if(page==='Student profile'&&c.students.find(a=>a.id===person)?.enrolled>day)go('Students');else if(page==='Plan intervention')go('Interventions');else render()}}}))
+const datePicker=()=>field('Record date',req('date',day,{key:day,type:'date',min:c.start,max:c.start>today()?c.start:today(),onChange:e=>{if(e.target.value&&e.target.validity.valid){day=e.target.value;loaded=null;focusTopic='';attendancePeriod=0;if(page==='Student profile'&&c.students.find(a=>a.id===person)?.enrolled>day)go('Students');else if(page==='Plan intervention')go('Interventions');else render()}}}))
 const topicList=()=>unique(students.flatMap(a=>[...a.topics.values()].map(rs=>rs.at(-1).topic)))
 function setFilter(k){go('Students');filter=k;render()}
 function rosterActions(){return !session?.admin?null:row(btn('Import Excel or CSV',()=>go('Data management')),main('Add student',()=>go('Add student')))}
@@ -413,7 +445,7 @@ function shell(){
  return box('shell',h('aside',null,brand(),btn([b(c.subject),sm(years[c.year-1]+' · '+c.dept+' · '+c.section)],()=>go('Classrooms'),'classselect'),
  pages.map((p,i)=>box('',[0,3,6,8].includes(i)&&sm(({0:'Workspace',3:'Academic monitoring',6:'Faculty actions',8:'Insights and data'})[i]),btn([icon(i),p],()=>go(p),'nav '+(p===page?'active':'')))),
  btn([box('avatar',initials(account).slice(0,2)),box('',b(account.name),sm(session.admin?'Administrator':'Faculty'))],()=>go('Settings'),'account')),
- box('content',h('header',null,chip('Week '+w,'green'),datePicker(),btn('Refresh',()=>task(async()=>{await loadClass(ci);go('Overview')})),btn('Sign out',logout)),h('main',{key:[ci,page,day,activeType,focusTopic,session.version].join('|')},screens())))
+ box('content',h('header',null,navigationButtons(),chip('Week '+w,'green'),datePicker(),btn('Refresh',()=>task(async()=>{await loadClass(ci);go('Overview')})),btn('Sign out',logout)),h('main',{key:[ci,page,page==='Student profile'?person:'',day,activeType,focusTopic,session.version].join('|')},screens())))
 }
 let cache=null
 function useServerSnapshot(){
@@ -437,7 +469,7 @@ function useServerSnapshot(){
  }
 }
 function render(){
- series=[];document.title=page+' | EduRadar'
+ syncNavigationScope();series=[];document.title=page+' | EduRadar'
  if(ci>=0){c=account.classes[ci];w=weekOf(c,day);students=snapshot(c,day);useServerSnapshot();student=students.find(a=>a.id===person)}
  const tree=h('div',{key:authKey},page==='Faculty registration'||page==='Add classroom'?register():!account?loginPage():ci<0?classroomPage():shell())
  if(root)ReactDOM.flushSync(()=>root.render(tree));else mount.replaceChildren(tree)
@@ -464,7 +496,7 @@ function managerEntry(){
  await loadCatalogue();session={uid:user.id,email:user.email,manager:true,version:1};account={name:'Manager',classes:[]};managerSelection={year:'',dept:'',section:''};managerStudents=[];managerPreview=null;go('Classrooms')
  }catch(e){await client.auth.signOut({scope:'local'});throw e}
  })
- return box('entry',box('brandrail',brand(),box('radarArt',...Array.from({length:5},(_,i)=>box('arc arc'+i)),box('sweep'),box('point'))),
+ return box('entry',box('brandrail',brandedNavigation(),box('radarArt',...Array.from({length:5},(_,i)=>box('arc arc'+i)),box('sweep'),box('point'))),
  box('authside',box('auth',sm('MANAGER'),title(page),form(sign,field('Manager email',req('email','',{type:'email',autoComplete:'email'})),!recover&&passwordField(),!recover&&link('Forgot password?',()=>go('Manager recovery')),submit(recover?'Send recovery link':'Sign in as manager',!client)),recover&&link('Back to manager login',()=>go('Manager login')),btn('Back to faculty login',()=>go('Faculty login'),'admin-entry'))))
 }
 function managerHome(){
@@ -472,7 +504,7 @@ function managerHome(){
  const ready=()=>v.dept&&v.year&&v.section.trim()
  const get=async()=>{managerStudents=await rpc('manager_roster',params());render()}
  function change(k,value){v[k]=value;if(k==='year')v.dept='';managerPreview=null;managerStudents=[];render()}
- return box('setup',row(brand(),btn('Sign out',logout)),head('Manager dashboard',''),panel('Class roster',
+ return box('setup',row(brandedNavigation(),btn('Sign out',logout)),head('Manager dashboard',''),panel('Class roster',
  box('equal',field('Year',choice('year',years,v.year,e=>change('year',e.target.value))),field('Branch',choice('dept',departmentsFor(v.year),v.dept,e=>change('dept',e.target.value))),field('Section',req('section',v.section,{onChange:e=>change('section',e.target.value),maxLength:25}))),
  row(btn('View roster',()=>task(get),'',!ready()),btn('Excel template',()=>exportExcel('Roster',[layouts.Roster])),btn('CSV template',()=>download('Roster',[layouts.Roster]))),
  field('Upload student data',h('input',{type:'file',accept:'.xlsx,.csv',disabled:!ready(),onChange:e=>{const file=e.target.files[0];if(file)task(async()=>{managerPreview=validate(await readFile(file),{students:[],records:[],start:today()},today(),'Roster');render()})}}))),
@@ -502,7 +534,7 @@ function adminEntry(){
   throw error
  }
  })
- return box('entry',box('brandrail',brand(),box('radarArt',...Array.from({length:5},(_,i)=>box('arc arc'+i)),box('sweep'),box('point'))),
+ return box('entry',box('brandrail',brandedNavigation(),box('radarArt',...Array.from({length:5},(_,i)=>box('arc arc'+i)),box('sweep'),box('point'))),
  box('authside',box('auth',sm('ADMINISTRATOR'),title(page),!EDU.adminEnabled&&sm('Administrator access is pending activation.'),
  form(submitAdmin,field('Admin email',req('email','',{type:'email',autoComplete:'email'})),
  !recover&&passwordField('password','Password'),
@@ -524,7 +556,7 @@ function adminHome(){
  })
  const rows=allClasses.filter(x=>!adminFilter||x.owner_id===adminFilter)
  const selected=personFor(adminAssign)
- return box('setup',row(brand(),row(chip('Administrator','green'),btn('Refresh',refresh),btn('Sign out',logout))),
+ return box('setup',row(brandedNavigation(),row(chip('Administrator','green'),btn('Refresh',refresh),btn('Sign out',logout))),
  head('Admin dashboard',session.email),strip(metric('Faculty',directory.length),metric('Active classes',allClasses.filter(x=>!x.archived).length),metric('Archived',allClasses.filter(x=>x.archived).length)),
  panel('Faculty',directory.length?table(['Name','Email','Classes','Actions'],directory.map(f=>[f.full_name,f.email,allClasses.filter(x=>x.owner_id===f.owner_id).length,
  row(link('View',()=>{adminFilter=f.owner_id;adminAssign='';render()}),link('Assign class',()=>{adminAssign=f.owner_id;render()}))])):sm('No faculty have completed registration yet.')),
@@ -540,8 +572,8 @@ function adminHome(){
 const feedback=document.createElement('div')
 feedback.id='message';feedback.className='toast';feedback.setAttribute('role','status');feedback.hidden=true;document.body.append(feedback)
 if(client)client.auth.onAuthStateChange(event=>{
- if(event==='PASSWORD_RECOVERY')go('Reset password')
- if(event==='SIGNED_OUT'&&account){directory=[];allClasses=[];session=account=c=student=cache=null;students=[];go('Faculty login')}
+ if(event==='PASSWORD_RECOVERY'){backPages=[];forwardPages=[];navigationScope=null;go('Reset password')}
+ if(event==='SIGNED_OUT'&&account){directory=[];allClasses=[];session=account=c=student=cache=null;students=[];ci=-1;go('Faculty login')}
 })
 window.addEventListener('resize',()=>{if(!window.Chart)paint()})
 render()

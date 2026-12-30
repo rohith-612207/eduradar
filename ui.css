@@ -163,3 +163,16 @@ body,button,input,textarea,select,option{text-transform:uppercase}
 .attendance-check:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
 table td:has(.attendance-check){text-align:center}
 .catalogue-pending{font-size:12px;line-height:1.4;font-weight:600;margin:0;padding:10px 0;max-width:100%;overflow-wrap:anywhere}
+
+/* In-app page history, with controls integrated into the existing header. */
+.history-nav{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.history-arrow{display:grid;place-items:center;width:38px;height:38px;padding:0;background:var(--paper);color:var(--teal);border-color:var(--line)}
+.history-arrow:disabled{opacity:.42}
+.history-arrow:disabled:hover{background:var(--paper)!important;color:var(--teal)}
+.branded-navigation{display:flex;align-items:center;gap:16px}
+.brandrail .branded-navigation{position:absolute;top:5.8%;left:10%;right:8%;z-index:1}
+.brandrail .branded-navigation .logo{position:static;padding:10px 0}
+.brandrail .history-arrow{background:transparent;color:#f6f2e8;border-color:#82bda864}
+.brandrail .history-arrow:hover{background:#28685d!important;color:#f6f2e8}
+.brandrail .history-arrow:disabled:hover{background:transparent!important;color:#f6f2e8}
+@media print{.history-nav{display:none!important}}
