@@ -177,16 +177,25 @@ table td:has(.attendance-check){text-align:center}
 .brandrail .history-arrow:disabled:hover{background:transparent!important;color:#f6f2e8}
 @media print{.history-nav{display:none!important}}
 
-/* Unlabelled functional navigation groups and complete roll-ordered roster. */
+/* Unlabelled navigation groups; student records live in the main content area. */
 .sidebar-navigation{flex:none}
 .nav-group{display:grid;gap:2px;padding:7px 0;border-bottom:1px solid var(--line)}
 .nav-group:first-child{padding-top:10px}
-.sidebar-roster{display:flex;flex-direction:column;gap:3px;flex:1;min-height:130px;overflow:auto;padding:10px 0 8px}
-.sidebar-roster h2{font-size:13px;letter-spacing:.04em;padding:6px 10px 4px;position:sticky;top:0;background:#f0f1ec;z-index:1}
-.sidebar-roster>small{padding:6px 10px}
-.student-nav{display:flex;flex-direction:column;align-items:flex-start;gap:1px;white-space:normal;text-align:left;border:0;background:none;padding:7px 10px;line-height:1.3}
-.student-nav small{font-size:12px;overflow-wrap:anywhere}
-aside .account{flex-shrink:0}
+
+/* Distinct, adjacent account and sign-out controls. */
+.header-account-controls{display:flex;align-items:center;gap:10px;flex-shrink:0;margin-left:auto}
+.account-wrap{position:relative}
+.top-account-button,.top-logout-button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:7px 12px;border-radius:7px;box-shadow:0 2px 0 #d3dcd5;transition:background .15s,box-shadow .15s,transform .15s}
+.top-account-button{background:#e4efe9;border-color:#9bb8a8;color:var(--teal);max-width:225px}
+.top-account-button .avatar{display:grid;place-items:center;width:28px;height:28px;flex-shrink:0;padding:0;font-size:11px;background:#c9e1d5}
+.top-account-button .account-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:165px}
+.top-logout-button{background:var(--paper);border-color:#cca9a2;color:#962f2b;box-shadow:0 2px 0 #ead7d2}
+.top-logout-button:hover{background:#f8e9e6!important;color:#962f2b}
+.top-account-button:active,.top-logout-button:active{transform:translateY(2px);box-shadow:none}
+.account-details{position:absolute;right:0;top:calc(100% + 10px);z-index:8;min-width:235px;max-width:320px;display:grid;gap:6px;padding:15px;border:1px solid var(--line);border-radius:8px;background:var(--paper);box-shadow:0 8px 25px #213b2f18;overflow-wrap:anywhere;text-transform:none}
+.account-details strong{max-width:none}
+.content header{gap:10px}
+@media print{.header-account-controls{display:none!important}}
 .calendar-today{margin-left:auto;white-space:nowrap;font-weight:600;color:var(--muted)}
 .period-options{display:flex;flex-wrap:wrap;gap:8px}
 .period-option{display:grid;gap:2px;text-align:left;min-width:110px;padding:9px 12px}

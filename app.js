@@ -103,7 +103,20 @@ function navigationButtons(){
  return h('nav',{className:'history-nav','aria-label':'Page history'},arrow('Go back',-1,!backPages.length),arrow('Go forward',1,!forwardPages.length))
 }
 const brandedNavigation=()=>box('branded-navigation',navigationButtons(),brand())
+let accountDetailsOpen=false
+function accountControls(){
+ const role=session.admin?'Administrator':session.manager?'Manager':'Faculty'
+ const name=account.name
+ const accountAction=()=>{if(ci>=0)go('Settings');else{accountDetailsOpen=!accountDetailsOpen;render()}}
+ return box('header-account-controls',
+  box('account-wrap',
+   h('button',{type:'button',className:'top-account-button'+(accountDetailsOpen?' active':''),title:ci>=0?'Account settings':'Account details','aria-label':'Account: '+name,...(ci<0?{'aria-expanded':accountDetailsOpen,'aria-controls':'account-details'}:{}),onClick:accountAction},
+    box('avatar',initials(account).slice(0,2)),h('span',{className:'account-name'},name)),
+   ci<0&&accountDetailsOpen?h('div',{className:'account-details',id:'account-details',onKeyDown:e=>{if(e.key==='Escape'){accountDetailsOpen=false;render();document.querySelector('.top-account-button')?.focus()}}},b(name),sm(role),sm(session.email||'')):null),
+  h('button',{type:'button',className:'top-logout-button',onClick:()=>{if(confirm('Sign out of EduRadar?'))logout()}},h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:'M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7'})),'Sign out'))
+}
 function go(p,id,fromHistory=false){
+ accountDetailsOpen=false
  if(['Reports','Evaluation','Term summary','Add classroom','Timetable'].includes(p))p=account?(ci>=0?'Overview':'Classrooms'):'Faculty login'
  if(!fromHistory){
   const sameScope=syncNavigationScope()
@@ -192,7 +205,7 @@ function register(){
 function classroomPage(){
  if(session?.admin)return adminHome()
  if(session?.manager)return managerHome()
- return box('setup',row(brandedNavigation(),row(link('Refresh',()=>task(async()=>{await loadAssignments();go('Classrooms')})),btn('Sign out',logout))),title(greeting()),
+ return box('setup',row(brandedNavigation(),row(link('Refresh',()=>task(async()=>{await loadAssignments();go('Classrooms')})),accountControls())),title(greeting()),
  panel('Assigned classrooms',account.classes.length?table(['Year','Branch','Section','Subject','Action'],account.classes.map((item,index)=>[years[item.year-1],item.dept,item.section,item.subject,main('Open classroom',()=>task(()=>openFacultyClass(index)))])):txt('No teaching assignments yet. Contact the manager.')))
 }
 const classroomName=()=>[years[c.year-1],c.dept,c.section,c.subject].join(' · ')
@@ -373,14 +386,14 @@ function tracker(){
 function screens(){
  if(!session.admin&&day<c.start&&page!=='Settings')return [head(page,classroomName()),panel('Class has not started',txt('Week 1 starts '+c.start))]
  if(page==='Overview')return overview()
- if(page==='Settings'&&session.admin)return [head('Administrator',session.email,btn('Sign out',logout)),panel('Classroom access',txt(classroomName()),datePicker(),btn('Admin dashboard',()=>go('Classrooms')))]
- if(page==='Settings')return [head('Faculty settings',session.email,btn('Sign out',logout)),panel(account.name,txt(classroomName()),sm('Week 1 starts '+c.start))]
+ if(page==='Settings'&&session.admin)return [head('Administrator',session.email),panel('Classroom access',txt(classroomName()),datePicker(),btn('Admin dashboard',()=>go('Classrooms')))]
+ if(page==='Settings')return [head('Faculty settings',session.email),panel(account.name,txt(classroomName()),sm('Week 1 starts '+c.start))]
  if(page==='Data management')return bulkPage()
  if(page==='Add student'&&session.admin)return addStudent()
  if(page==='Attendance')return attendancePage()
- if(!students.length)return [head(page,classroomName()),empty()]
+ if(!students.length)return [head(page==='Students'?'Students list':page,classroomName()),empty()]
  switch(page){
- case 'Students':return [head('Students',classroomName(),rosterActions()),filters(),roster(students.filter(matching))]
+ case 'Students':return [head('Students list',classroomName(),rosterActions()),filters(),roster(students.filter(matching))]
  case 'Student profile':return profile()
  case 'Classroom radar':return radar()
  case 'Learning gaps':return gaps()
@@ -393,12 +406,10 @@ function screens(){
  }
 }
 function shell(){
- const nav=p=>btn([icon(pageIcons[p]),p],()=>go(p),'nav '+(p===page?'active':''))
+ const nav=p=>btn([icon(pageIcons[p]),p==='Students'?'Students list':p],()=>go(p),'nav '+(p===page||(p==='Students'&&page==='Student profile')?'active':''))
  return box('shell',h('aside',null,brand(),btn([b(c.subject),sm(years[c.year-1]+' · '+c.dept+' · '+c.section)],()=>go('Classrooms'),'classselect'),
- box('sidebar-navigation',...menuGroups.map(group=>box('nav-group',...group.map(nav)))),
- h('nav',{className:'sidebar-roster','aria-label':'Student roll list'},students.length?students.map(a=>h('button',{type:'button',key:a.id,className:'student-nav '+(page==='Student profile'&&person===a.id?'active':''),title:a.id+' · '+a.name,onClick:()=>go('Student profile',a.id)},b(a.id),sm(a.name))):sm('No students yet')),
- btn([box('avatar',initials(account).slice(0,2)),box('',b(account.name),sm(session.admin?'Administrator':'Faculty'))],()=>go('Settings'),'account')),
- box('content',h('header',null,navigationButtons(),chip(day<c.start?'Not started':'Week '+w,'green'),h('time',{className:'calendar-today',dateTime:today()},calendarLabel()),btn('Refresh',()=>task(async()=>{await loadClass(ci);go('Overview')})),btn('Sign out',logout)),h('main',{key:[ci,page,page==='Student profile'?person:'',day,activeType,focusTopic,session.version].join('|')},screens())))
+ box('sidebar-navigation',...menuGroups.map(group=>box('nav-group',...group.map(nav))))),
+ box('content',h('header',null,navigationButtons(),chip(day<c.start?'Not started':'Week '+w,'green'),h('time',{className:'calendar-today',dateTime:today()},calendarLabel()),btn('Refresh',()=>task(async()=>{await loadClass(ci);go('Overview')})),accountControls()),h('main',{key:[ci,page,page==='Student profile'?person:'',day,activeType,focusTopic,session.version].join('|')},screens())))
 }
 let cache=null
 function useServerSnapshot(){
@@ -471,7 +482,7 @@ const managerName=id=>managerFaculty.find(f=>f.owner_id===id)?.full_name||'Facul
 function managerHome(){
  const sel=selectedSection(),refresh=()=>task(async()=>{await managerReload();if(selectedSection())await managerOpen(selectedSection());else render()})
  const tab=k=>{managerTab=k;managerStudentEdit=managerFacultyEdit=null;managerPreview=null;render()}
- return box('setup manager-setup',row(brandedNavigation(),row(btn('Refresh',refresh),btn('Sign out',logout))),head('Manager dashboard',''),
+ return box('setup manager-setup',row(brandedNavigation(),row(btn('Refresh',refresh),accountControls())),head('Manager dashboard',''),
  row(box('manager-tabs',...['Sections','Faculty'].map(k=>btn(k,()=>tab(k),managerTab===k?'active':'')))),
  managerTab==='Faculty'?managerFacultyPage():[
  panel('Add section',form(v=>task(async()=>{
@@ -597,7 +608,7 @@ function adminHome(){
  })
  const rows=allClasses.filter(x=>!adminFilter||x.owner_id===adminFilter)
  const selected=personFor(adminAssign)
- return box('setup',row(brandedNavigation(),row(chip('Administrator','green'),btn('Refresh',refresh),btn('Sign out',logout))),
+ return box('setup',row(brandedNavigation(),row(btn('Refresh',refresh),accountControls())),
  head('Admin dashboard',session.email),strip(metric('Faculty',directory.length),metric('Active classes',allClasses.filter(x=>!x.archived).length),metric('Archived',allClasses.filter(x=>x.archived).length)),
  panel('Faculty',directory.length?table(['Name','Email','Classes','Actions'],directory.map(f=>[f.full_name,f.email,allClasses.filter(x=>x.owner_id===f.owner_id).length,
  row(link('View',()=>{adminFilter=f.owner_id;adminAssign='';render()}),link('Assign class',()=>{adminAssign=f.owner_id;render()}))])):sm('No faculty have completed registration yet.')),
