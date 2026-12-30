@@ -214,13 +214,11 @@ table td:has(.attendance-check){text-align:center}
 .login-spinner{display:inline-block;width:21px;height:21px;border:2px solid #c8dcd1;border-top-color:var(--teal);border-radius:50%;animation:login-spin .75s linear infinite;flex:none}
 @keyframes login-spin{to{transform:rotate(360deg)}}
 /* Off-centre spiral: new trails and planets share one trajectory and lifecycle. */
-.spiral-rotor{transform-box:view-box;transform-origin:center;animation:spiral-turn 31s linear infinite}
 .spiral-arm{fill:none;stroke:#83b9a5;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
 .spiral-planet{fill:#b8d9c9}
 .spiral-planet.gold-planet{fill:#e8ce8c}
 .spiral-core{fill:#a1c9b5;opacity:.55}
 .spiral-still{display:none}
-@keyframes spiral-turn{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spiral-rotor{display:none;animation:none!important}.spiral-still{display:block}.login-spinner{animation:none!important}}
 /* Faculty bulk selection and recycle bin. */
 .bin-button{display:flex;align-items:center;gap:9px;color:var(--teal);min-height:42px}

@@ -179,7 +179,7 @@ function radarArt(){
   h('path',{className:'spiral-arm',d:curve}),
   h('circle',{className:i===1||i===4?'spiral-planet gold-planet':'spiral-planet',cx:135,cy:119,r:i===1||i===4?6.5:5})))
  return h('svg',{className:'radarArt','aria-hidden':true,viewBox:'-300 -300 600 600',focusable:false},
-  h('g',{className:'spiral-rotor'},moving),h('g',{className:'spiral-still'},still),
+  h('g',{className:'spiral-rotor'},h('animateTransform',{attributeName:'transform',type:'rotate',from:'0 0 0',to:'360 0 0',dur:'31s',repeatCount:'indefinite'}),moving),h('g',{className:'spiral-still'},still),
   h('circle',{className:'spiral-core',cx:0,cy:0,r:3}))
 }
 function loginPage(){
