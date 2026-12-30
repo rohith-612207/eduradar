@@ -653,12 +653,12 @@ function managerEntry(){
  box('authside',loginStars(true),radarArt(true),box('auth',sm('MANAGER'),title(page),authForm(sign,authEmail('Manager email'),!recover&&passwordField(),submit(recover?'Send recovery link':'Sign in as manager',!client),!recover&&box('auth-links',link('Forgot password?',()=>go('Manager recovery')))),recover&&link('Back to manager login',()=>go('Manager login')),btn('Back to faculty login',()=>go('Faculty login'),'admin-entry'))))
 }
 let managerSections=[],managerFaculty=[],managerAssignments=[],managerSection=null,managerTab='Sections',managerGrid=[],managerDraft={},managerStudentEdit=null,managerFacultyEdit=null,managerTeaching=null,facultySelection=new Set(),managerSectionQuery='',managerFacultyQuery='',managerStudentQuery=''
-function clearManagerState(){managerSections=[];managerFaculty=[];managerAssignments=[];managerStudents=[];managerGrid=[];managerPreview=null;managerSection=null;managerDraft={};managerStudentEdit=managerFacultyEdit=managerTeaching=null;managerTab='Sections';facultySelection.clear();managerSectionQuery=managerFacultyQuery=managerStudentQuery=''}
+function clearManagerState(){studentBin=[];studentChecks.clear();binQuery='';managerSections=[];managerFaculty=[];managerAssignments=[];managerStudents=[];managerGrid=[];managerPreview=null;managerSection=null;managerDraft={};managerStudentEdit=managerFacultyEdit=managerTeaching=null;managerTab='Sections';facultySelection.clear();managerSectionQuery=managerFacultyQuery=managerStudentQuery=''}
 const sectionKey=s=>[s.department,s.year_no,s.section].join('|')
 const selectedSection=()=>managerSections.find(s=>sectionKey(s)===managerSection)
 const sectionParams=s=>({p_dept:s.department,p_year:s.year_no,p_section:s.section})
 async function managerReload(){
- [managerSections,managerFaculty]=await Promise.all([rpc('manager_sections',{}),rpc('manager_faculty',{})])
+ [managerSections,managerFaculty,studentBin]=await Promise.all([rpc('manager_sections',{}),rpc('manager_faculty',{}),rpc('student_bin',{p_action:'list',p_items:[],p_confirm:''})]);studentChecks.clear()
  if(managerSection&&!selectedSection())managerSection=null
 }
 async function managerOpen(s){
@@ -666,7 +666,7 @@ async function managerOpen(s){
  const [roster,assignments,grid]=await Promise.all([rpc('manager_roster',params),rpc('manager_assignments',params),rpc('manager_timetable',params)])
  if(managerSection!==sectionKey(s))managerStudentQuery=''
  managerSection=sectionKey(s);managerPreview=null;managerStudentEdit=null
- managerStudents=roster.sort(rollOrder);managerAssignments=assignments;managerGrid=grid;render()
+ studentChecks.clear();managerStudents=roster.sort(rollOrder);managerAssignments=assignments;managerGrid=grid;render()
 }
 const managerName=id=>managerFaculty.find(f=>f.owner_id===id)?.full_name||'Faculty unavailable'
 const searchMatch=(q,...fields)=>lower(q).split(/\s+/).filter(Boolean).every(word=>lower(fields.join(' ')).includes(word))
@@ -675,12 +675,12 @@ function managerSearch(label,value,change,shown,total){
 }
 function managerHome(){
  const sel=selectedSection(),refresh=()=>task(async()=>{await Promise.all([managerReload(),loadCatalogue()]);if(selectedSection())await managerOpen(selectedSection());else render()})
- const tab=k=>{if(managerTab===k&&!managerSection)return;managerSection=null;managerTab=k;managerFacultyQuery='';managerStudentEdit=managerFacultyEdit=managerTeaching=null;managerPreview=null;facultySelection.clear();render()}
+ const tab=k=>{if(managerTab===k&&!managerSection)return;managerSection=null;managerTab=k;studentChecks.clear();binQuery='';managerFacultyQuery='';managerStudentEdit=managerFacultyEdit=managerTeaching=null;managerPreview=null;facultySelection.clear();render()}
  const branches=departmentsFor(managerDraft.year)
  const matchingSections=managerSections.filter(x=>searchMatch(managerSectionQuery,years[x.year_no-1],x.department,x.section,x.archived?'Archived':'Active'))
  return box('setup manager-setup',row(brandedNavigation(),row(btn('Refresh',refresh),accountControls())),head('Manager dashboard',''),
- row(h('div',{className:'manager-tabs',role:'group','aria-label':'Manager views'},...['Sections','Faculty'].map(k=>btn(k,()=>tab(k),managerTab===k?'active':'',false,{'aria-pressed':managerTab===k}))),btn([h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.7,'aria-hidden':true},h('path',{d:'M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7'})),'Recycle bin ('+managerFaculty.filter(f=>f.archived).length+')'],()=>tab('Recycle bin'),'bin-button '+(managerTab==='Recycle bin'?'active':''),false,{'aria-pressed':managerTab==='Recycle bin'})),
- managerTab==='Faculty'||managerTab==='Recycle bin'?managerFacultyPage():sel?[row(btn('← All sections',()=>{managerSection=null;managerStudentEdit=null;managerPreview=null;render()})),managerSectionDetails(sel)]:[
+ row(h('div',{className:'manager-tabs',role:'group','aria-label':'Manager views'},...['Sections','Faculty'].map(k=>btn(k,()=>tab(k),managerTab===k?'active':'',false,{'aria-pressed':managerTab===k}))),btn([h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.7,'aria-hidden':true},h('path',{d:'M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7'})),'Recycle bin ('+(studentBin.length+managerFaculty.filter(f=>f.archived).length)+')'],()=>tab('Recycle bin'),'bin-button '+(managerTab==='Recycle bin'?'active':''),false,{'aria-pressed':managerTab==='Recycle bin'})),
+ managerTab==='Recycle bin'?[panel('Students ('+studentBin.length+')',studentActions(studentBin,true)),managerFacultyPage()]:managerTab==='Faculty'?managerFacultyPage():sel?[row(btn('← All sections',()=>{managerSection=null;managerStudentEdit=null;managerPreview=null;render()})),managerSectionDetails(sel)]:[
  panel('Add section',form(v=>task(async()=>{
   if(!v.section.trim())throw Error('Enter a section name.')
   if(!subjectsFor(v.year,v.dept).length)throw Error('Choose a branch with subjects for this year.')
@@ -695,6 +695,34 @@ function managerHome(){
  panel('Sections',!managerSections.length&&txt('No classes available'),!!managerSections.length&&managerSearch('Search sections by year, branch or section',managerSectionQuery,q=>{managerSectionQuery=q;render()},matchingSections.length,managerSections.length),table(['Year','Branch','Section','Week 1','Status','Action'],matchingSections.map(x=>[years[x.year_no-1],x.department,x.section,x.starts_on,x.archived?'Archived':'Active',btn('Manage',()=>task(()=>managerOpen(x)),sectionKey(x)===managerSection?'active':'')]))),
  panel('Weekly timetable',txt(managerSections.some(s=>!s.archived)?'Select a registered class to view its timetable.':'No classes available'))
  ])
+}
+let studentBin=[],binQuery='',studentChecks=new Set()
+const studentKey=a=>JSON.stringify([a.department,a.year_no,a.section,a.roll_number])
+function studentActions(list,bin){
+ const visible=list.filter(a=>!bin||searchMatch(binQuery,a.department,years[a.year_no-1],a.section,a.roll_number,a.student_name))
+ const selected=visible.filter(a=>studentChecks.has(studentKey(a)))
+ const check=(label,checked,fn)=>h('input',{type:'checkbox',className:'faculty-check','aria-label':label,checked,onChange:e=>{fn(e.target.checked);render()}})
+ const toggle=(a,on)=>on?studentChecks.add(studentKey(a)):studentChecks.delete(studentKey(a))
+ const act=(items,action)=>task(async()=>{
+  if(!items.length)return
+  const names=items.map(a=>a.department+' / '+years[a.year_no-1]+' / '+a.section+' / '+a.roll_number+' — '+a.student_name)
+  const purge=action==='purge'
+  const warning=purge?'Permanently delete these students and their attendance, grades, notes and interventions from every subject in the listed sections? This cannot be undone.':action==='archive'?'Move these students to the recycle bin? Academic records will be retained.':'Restore these students to their original sections?'
+  if(!confirm(warning+'\n\n'+names.join('\n')))return
+  await rpc('student_bin',{p_action:action,p_items:items.map(({department,year_no,section,roll_number,student_name,version})=>({department,year_no,section,roll_number,student_name,version})),p_confirm:purge?'DELETE':''})
+  studentChecks.clear()
+  try{await managerReload();if(selectedSection())await managerOpen(selectedSection());else render()}
+  catch{notice('Changes saved. Refresh to reload the list.','error');return}
+  notice(items.length+(purge?' permanently deleted.':bin?' restored.':' moved to the recycle bin.'))
+ })
+ const actions=items=>row(btn(bin?'Restore selected':'Move selected to bin',()=>act(items,bin?'restore':'archive'),'',!items.length),bin&&btn('Delete selected permanently',()=>act(items,'purge'),'danger-button',!items.length))
+ return [bin&&list.length>0&&managerSearch('Search by section, year, branch, roll number or name',binQuery,q=>{binQuery=q;studentChecks.clear();render()},visible.length,list.length),
+ visible.length>0&&row(sm(selected.length+' selected'),actions(selected)),
+ visible.length?table([check('Select all shown students',selected.length===visible.length,on=>visible.forEach(a=>toggle(a,on))),...(bin?['Class']:[]),'Roll number','Student','Actions'],visible.map(a=>[
+ check('Select '+a.roll_number+' '+a.student_name,studentChecks.has(studentKey(a)),on=>toggle(a,on)),
+ ...(bin?[a.department+' · '+years[a.year_no-1]+' · '+a.section]:[]),a.roll_number,a.student_name,
+ bin?row(link('Restore',()=>act([a],'restore')),btn('Delete permanently',()=>act([a],'purge'),'danger-button')):row(link('Edit',()=>{managerStudentEdit=a.roll_number;render()}),link('Move to bin',()=>act([a],'archive')))
+ ])):txt(bin&&!list.length?'No students in the recycle bin.':'No matching students.')]
 }
 function managerFacultyPage(){
  const bin=managerTab==='Recycle bin',available=managerFaculty.filter(f=>f.archived===bin),rows=available.filter(f=>searchMatch(managerFacultyQuery,f.full_name,f.email)),editing=!bin&&available.find(f=>f.owner_id===managerFacultyEdit)
@@ -714,12 +742,12 @@ function managerFacultyPage(){
   await reload();notice(action==='purge'?'Faculty permanently deleted.':action==='archive'?'Faculty moved to recycle bin.':'Faculty restored. Assignments can be restored separately.')
  })
  const check=(checked,label,change)=>h('input',{type:'checkbox',className:'faculty-check',checked,'aria-label':label,onChange:e=>change(e.target.checked)})
- return [panel(bin?'Faculty recycle bin':'Registered faculty',
+ return [panel(bin?'Faculty ('+available.length+')':'Registered faculty',
  !bin&&sm('Choose Assign classes & subjects next to a faculty member. Only active, registered sections are available.'),
  bin&&sm('Archived faculty are unable to access their classrooms. Restore them or permanently remove their account and associated records.'),
  !!available.length&&managerSearch('Search faculty by name or email',managerFacultyQuery,q=>{managerFacultyQuery=q;facultySelection.clear();render()},rows.length,available.length),
  rows.length?row(sm(selected.length+' selected'),row(bin?btn('Restore selected',()=>batch(selected,'restore'),'',!selected.length):btn('Move selected to bin',()=>batch(selected,'archive'),'',!selected.length),bin&&btn('Delete selected permanently',()=>batch(selected,'purge'),'danger-button',!selected.length))):null,
- rows.length?h('div',{className:'faculty-table'},table([check(rows.length>0&&selected.length===rows.length,'Select all faculty',checked=>{facultySelection.clear();if(checked)rows.forEach(f=>facultySelection.add(f.owner_id));render()}),'Name','Email','Actions'],rows.map(f=>[check(facultySelection.has(f.owner_id),'Select '+f.full_name,checked=>toggle(f.owner_id,checked)),f.full_name,f.email,bin?row(link('Restore',()=>batch([f.owner_id],'restore')),btn('Delete permanently',()=>batch([f.owner_id],'purge'),'danger-button')):row(main('Assign classes & subjects',()=>openFacultyTeaching(f.owner_id)),link('Edit',()=>{managerTeaching=null;managerFacultyEdit=f.owner_id;render()}),link('Move to bin',()=>batch([f.owner_id],'archive')))]))):txt(available.length?'No matching faculty.':bin?'Recycle bin is empty.':'No registered faculty available.')),
+ rows.length?h('div',{className:'faculty-table'},table([check(rows.length>0&&selected.length===rows.length,'Select all faculty',checked=>{facultySelection.clear();if(checked)rows.forEach(f=>facultySelection.add(f.owner_id));render()}),'Name','Email','Actions'],rows.map(f=>[check(facultySelection.has(f.owner_id),'Select '+f.full_name,checked=>toggle(f.owner_id,checked)),f.full_name,f.email,bin?row(link('Restore',()=>batch([f.owner_id],'restore')),btn('Delete permanently',()=>batch([f.owner_id],'purge'),'danger-button')):row(main('Assign classes & subjects',()=>openFacultyTeaching(f.owner_id)),link('Edit',()=>{managerTeaching=null;managerFacultyEdit=f.owner_id;render()}),link('Move to bin',()=>batch([f.owner_id],'archive')))]))):txt(available.length?'No matching faculty.':bin?'No faculty in the recycle bin.':'No registered faculty available.')),
  !bin&&managerTeaching&&facultyTeachingDialog(),
  editing&&modalPanel('Edit faculty',()=>{managerFacultyEdit=null;render()},form(v=>task(async()=>{await rpc('manager_faculty_change',{p_faculty:editing.owner_id,p_name:v.name,p_archived:false});await reload();notice('Faculty updated.')}),field('Full name',req('name',editing.full_name)),row(btn('Cancel',()=>{managerFacultyEdit=null;render()}),submit('Save faculty'))))]
 }
@@ -804,7 +832,7 @@ function managerSectionDetails(s){
   if(archived&&!student.archived&&!confirm('Archive '+student.roll_number+'? Academic records will be retained.'))return
   await rpc('manager_student_change',{...params,p_roll:student.roll_number,p_name:name,p_archived:archived,p_new_roll:newRoll});await reload();notice(archived?'Student archived.':'Student saved.')
  })
- const studentEditing=managerStudents.find(a=>a.roll_number===managerStudentEdit),matchingStudents=managerStudents.filter(a=>searchMatch(managerStudentQuery,a.roll_number,a.student_name,a.archived?'Archived':'Active'))
+ const studentEditing=managerStudents.find(a=>a.roll_number===managerStudentEdit),activeStudents=managerStudents.filter(a=>!a.archived),matchingStudents=activeStudents.filter(a=>searchMatch(managerStudentQuery,a.roll_number,a.student_name,a.archived?'Archived':'Active'))
  const assign=(subject,faculty)=>task(async()=>{
   if(await saveManagerTeaching(s,subject,faculty)){await reload();notice('Teaching assignment saved.')}
  })
@@ -817,12 +845,12 @@ function managerSectionDetails(s){
  !s.archived&&!activeFaculty.length&&txt('No active faculty available. Ask faculty to complete registration and sign in, then refresh.'),
  table(['Subject','Faculty','Status','Action'],managerAssignments.map(a=>[a.subject,managerName(a.owner_id),a.archived?'Archived':'Active',s.archived?'':a.archived?link('Restore',()=>assign(a.subject.toUpperCase(),a.owner_id)):link('Archive',()=>task(async()=>{if(!confirm('Archive this teaching assignment? Records will be retained.'))return;await rpc('manager_archive_assignment',{p_class:a.id,p_revision:a.revision});await reload();notice('Assignment archived.')}))]))),
  panel('Student roster',
- !s.archived&&form(v=>{try{const check=validate([layouts.Roster,[v.roll,v.name]],{students:[],records:[],start:today()},today(),'Roster');if(check.errors.length)throw Error(check.errors[0]);if(managerStudents.some(a=>a.roll_number===check.rows[0].id))throw Error('Roll number already exists. Use Edit or Restore.');importRows(check.rows)}catch(e){notice(e.message)}},box('manager-form-row',field('Roll number',req('roll','',{maxLength:50})),field('Student name',req('name')),submit('Add student'))),
+ !s.archived&&form(v=>{try{const check=validate([layouts.Roster,[v.roll,v.name]],{students:[],records:[],start:today()},today(),'Roster');if(check.errors.length)throw Error(check.errors[0]);if(managerStudents.some(a=>a.roll_number===check.rows[0].id))throw Error('Roll number already exists. Use Edit or restore the student from the recycle bin.');importRows(check.rows)}catch(e){notice(e.message)}},box('manager-form-row',field('Roll number',req('roll','',{maxLength:50})),field('Student name',req('name')),submit('Add student'))),
  !s.archived&&row(row(btn('Excel template',()=>exportExcel('Roster',[layouts.Roster])),btn('CSV template',()=>download('Roster',[layouts.Roster]))),field('Upload student data',h('input',{type:'file',accept:'.xlsx,.csv',onChange:e=>{const file=e.target.files[0];if(file)task(async()=>{managerPreview=validate(await readFile(file),{students:[],records:[],start:today()},today(),'Roster');render()})}}))),
  managerPreview&&modalPanel('Review roster',()=>{managerPreview=null;render()},...managerPreview.errors.map(t=>box('bad',t)),table(['Roll number','Student'],managerPreview.rows.map(r=>[r.id,r.name])),row(btn('Cancel',()=>{managerPreview=null;render()}),main('Save roster',()=>importRows(managerPreview.rows),!!managerPreview.errors.length))),
  studentEditing&&modalPanel('Edit student',()=>{managerStudentEdit=null;render()},form(v=>changeStudent(studentEditing,v.name,studentEditing.archived,v.roll),box('manager-form-row',field('Roll number',req('roll',studentEditing.roll_number,{maxLength:50})),field('Student name',req('name',studentEditing.student_name)),row(btn('Cancel',()=>{managerStudentEdit=null;render()}),submit('Save student'))))),
- !!managerStudents.length&&managerSearch('Search students by roll number or name',managerStudentQuery,q=>{managerStudentQuery=q;render()},matchingStudents.length,managerStudents.length),
- table(['Roll number','Student','Status','Actions'],matchingStudents.map(a=>[a.roll_number,a.student_name,a.archived?'Archived':'Active',!s.archived&&row(link('Edit',()=>{managerStudentEdit=a.roll_number;render()}),link(a.archived?'Restore':'Archive',()=>changeStudent(a,a.student_name,!a.archived)))]))),
+ !!activeStudents.length&&managerSearch('Search students by roll number or name',managerStudentQuery,q=>{managerStudentQuery=q;studentChecks.clear();render()},matchingStudents.length,activeStudents.length),
+ s.archived?table(['Roll number','Student'],matchingStudents.map(a=>[a.roll_number,a.student_name])):studentActions(matchingStudents.map(a=>({...s,...a})),false)),
  managerTimetable(s,subjects,reload))
 }
 function managerTimetable(s,subjects,reload){
