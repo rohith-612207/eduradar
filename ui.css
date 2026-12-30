@@ -99,10 +99,10 @@ header b{max-width:35%;overflow-wrap:anywhere}
 form>button.main{justify-self:end}
 .entry{min-height:100vh;display:grid;grid-template-columns:44fr 56fr}
 .brandrail{background:#123e37;color:#f6f2e8;position:relative;overflow:hidden;isolation:isolate}
-.brandrail .logo{color:#f6f2e8;position:absolute;top:5.8%;left:10%;font-size:25px;letter-spacing:-1px;z-index:1}
-.brandrail .logo img{filter:brightness(0) invert(1);width:35px}
-.brandrail .logo:hover{background:none!important;color:#f6f2e8}
-.radarArt{position:absolute;display:block;width:104%;height:auto;aspect-ratio:1;left:-9%;top:57%;transform:translateY(-50%);pointer-events:none;overflow:visible}
+.login-wordmark{position:absolute;top:22px;left:26px;z-index:3;color:#f6f2e8;font-size:clamp(36px,3.4vw,54px);line-height:1;letter-spacing:-.055em;text-transform:none;pointer-events:none;text-shadow:0 1px 3px #123e37,1px 0 2px #123e37,-1px 0 2px #123e37}
+.login-stars{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.login-star{position:absolute;border-radius:50%;background:#d5e9df}
+.radarArt{position:absolute;display:block;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:1}
 .authside{display:grid;place-items:center;padding:48px}
 .auth{display:flex;flex-direction:column;gap:24px;width:clamp(398px,31vw,480px)}
 .auth h1{font-size:40px;letter-spacing:-1.6px;margin-top:-14px}
@@ -163,11 +163,6 @@ table td:has(.attendance-check){text-align:center}
 .history-arrow:disabled{opacity:.42}
 .history-arrow:disabled:hover{background:var(--paper)!important;color:var(--teal)}
 .branded-navigation{display:flex;align-items:center;gap:16px}
-.brandrail .branded-navigation{position:absolute;top:5.8%;left:10%;right:8%;z-index:1}
-.brandrail .branded-navigation .logo{position:static;padding:10px 0}
-.brandrail .history-arrow{background:transparent;color:#f6f2e8;border-color:#82bda864}
-.brandrail .history-arrow:hover{background:#28685d!important;color:#f6f2e8}
-.brandrail .history-arrow:disabled:hover{background:transparent!important;color:#f6f2e8}
 @media print{.history-nav{display:none!important}}
 
 /* Unlabelled navigation groups; student records live in the main content area. */
@@ -208,13 +203,15 @@ table td:has(.attendance-check){text-align:center}
 .timetable-grid .unmatched{border-color:#b33c39;color:#962f2b}
 
 /* Login feedback and continuous, subtle radar motion. */
-.auth-links{display:flex;align-items:flex-end;flex-direction:column;gap:4px;margin-top:-12px}
+.auth-links{display:flex;align-items:flex-end;flex-direction:column;gap:4px;margin-top:-10px}
 .auth-links .link{padding:3px 0}
 .login-progress{position:fixed;z-index:20;top:24px;right:28px;display:flex;align-items:center;gap:12px;padding:13px 18px;background:var(--paper);color:var(--teal);border:1px solid #9bb8a8;border-radius:8px;box-shadow:0 4px 20px #213b2f18;font-weight:600;text-transform:none}
 .login-spinner{display:inline-block;width:21px;height:21px;border:2px solid #c8dcd1;border-top-color:var(--teal);border-radius:50%;animation:login-spin .75s linear infinite;flex:none}
 @keyframes login-spin{to{transform:rotate(360deg)}}
-/* Off-centre spiral: new trails and planets share one trajectory and lifecycle. */
-.spiral-arm{fill:none;stroke:#83b9a5;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+/* Full-panel off-centre spiral; base arms stay attached to the core. */
+.spiral-arm,.spiral-renewal{fill:none;stroke:#83b9a5;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.spiral-arm{opacity:.72}
+.spiral-renewal{stroke:#b8d9c9;stroke-width:1.55}
 .spiral-planet{fill:#b8d9c9}
 .spiral-planet.gold-planet{fill:#e8ce8c}
 .spiral-core{fill:#a1c9b5;opacity:.55}
