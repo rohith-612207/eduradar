@@ -2,12 +2,12 @@
 const round=n=>Math.round(n*100)/100
 const bands=['Advanced learners','Developing learners','Needs support','Incomplete records']
 const dayMS=86400000
-function localDay(){let d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+function localDay(){return new Date(Date.now()+330*60000).toISOString().slice(0,10)}
 function plus(day,n){return new Date(Date.parse(day)+n*dayMS).toISOString().slice(0,10)}
 function weekOf(c,date){return 1+Math.floor((Date.parse(date)-Date.parse(c.start))/(7*dayMS))}
 function slot(c,date,kind){
  const week=weekOf(c,date)
- return kind==='Attendance'||week>=7?date:plus(c.start,7*(week-1))
+ return kind==='Attendance'||kind==='Final'||week>=7?date:plus(c.start,7*(week-1))
 }
 const lower=v=>String(v).trim().toLowerCase()
 const blankClass=meta=>({...meta,students:[],records:[],plans:[],reviews:[],notes:[],imports:[]})

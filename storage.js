@@ -29,7 +29,7 @@ function mapClass(meta){
 function hydrate(meta,rows){
  const course=mapClass(meta)
  const ids=new Map(rows.students.map(a=>[a.id,a.roll_number]))
- course.students=rows.students.map(a=>({uid:a.id,id:a.roll_number,name:a.student_name,enrolled:a.enrolled_on}))
+ course.students=rows.students.filter(a=>session?.admin||!a.archived).map(a=>({uid:a.id,id:a.roll_number,name:a.student_name,enrolled:a.enrolled_on}))
  const assessments=new Map(rows.assessments.map(a=>[a.id,a]))
  course.records=[
  ...rows.attendance.map(r=>({id:ids.get(r.student_id),kind:'Attendance',date:r.on_date,topic:'',period:r.period_no||0,value:+r.present,max:1})),
@@ -87,7 +87,8 @@ async function loginAccount(email,password,creation){
  }else await result(client.auth.signInWithPassword({email:address,password}))
  const {user}=await result(client.auth.getUser())
  if(!user)throw Error('Sign in again.')
- let faculty=await result(client.from('edu_faculty').select('full_name,last_classroom_id').eq('owner_id',user.id).maybeSingle())
+ let faculty=await result(client.from('edu_faculty').select('full_name,last_classroom_id,archived').eq('owner_id',user.id).maybeSingle())
+ if(faculty?.archived){await client.auth.signOut({scope:'local'});throw Error('Faculty account is archived. Contact the manager.')}
  if(!faculty){
  const profile=user.user_metadata?.profile
  if(!profile?.name)throw Error('No teaching assignments found for this account. Complete faculty registration first.')
@@ -103,6 +104,7 @@ async function loginAccount(email,password,creation){
  if(!session||busy)return
  if(ci<0){notice('Teaching assignments changed. Refresh the classroom list.');return}
  if(c.uuid!==event.new.id||c.revision>=event.new.revision)return
+ if(event.new.archived)return task(async()=>{await loadAssignments();go('Classrooms');notice('Teaching assignment was archived by the manager.')})
  if(['Overview','Alerts','Students','Classroom radar','Learning gaps'].includes(page))task(async()=>{await loadClass(ci);render()})
  else if(page==='Data management'&&loaded){const pending=loaded;task(async()=>{await loadClass(ci);c=account.classes[ci];loaded={...validate(pending.matrix,c,day,kind),matrix:pending.matrix,name:pending.name};render();notice('Classroom refreshed. Review your import before saving.')})}
  else notice('Classroom updated elsewhere. Refresh before saving.')
