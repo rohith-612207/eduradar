@@ -29,7 +29,8 @@ const pageIcons={'Overview':0,'Classroom radar':1,'Students':2,'Learning gaps':3
 const menuGroups=[['Classroom radar','Alerts','Interventions'],['Overview','Students','Learning gaps','Attendance','Assessments','Data management','Settings']]
 const paths=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l9-9','M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2q0-5 8-5t8 5v2','M3 20h18M6 16V9m6 7V4m6 12v-6','M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 15l3 3 5-5','M5 3h10l4 4v14H5zM9 11h6m-6 4h6','M12 3L2 21h20zM12 10v4m0 3v.1','M3 6h5m3 0h10M3 12h5m3 0h10M3 18h5m3 0h10','M5 3h14v18H5zM8 16v-3m4 3V7m4 9v-6','M3 18l6-7 4 3 7-9m-6 0h6v6','M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6','M4 6h16M4 12h16M4 18h16M9 4v4m7 2v4m-9 2v4','M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zM10 20h4']
 function icon(i){return h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.7,'aria-hidden':true},h('path',{d:paths[i]}))}
-const client=window.EDU.url&&window.EDU.publishableKey&&window.supabase?.createClient(EDU.url,EDU.publishableKey,{auth:{storage:window.sessionStorage}})
+// Keep login tokens in this page's memory, never shared or cloned via browser storage.
+const client=window.EDU.url&&window.EDU.publishableKey&&window.supabase?.createClient(EDU.url,EDU.publishableKey,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:true}})
 const palette=['#164e46','#b33c39','#966115','#365e91']
 function graph(labels,sets,type='line'){
  const key='graph'+series.length;series.push({labels,sets,type,key})
@@ -176,9 +177,52 @@ async function logout(){
  if(client)await client.auth.signOut({scope:'local'})
  cache=account=session=c=student=null;students=[];ci=-1;person='';day=today();navigationScope=null;if(page!=='Faculty login')go('Faculty login');else render()
 }
-const emailField=()=>field('Faculty email',req('email','',{type:'email',autoComplete:'email'}))
+// Browser/password-manager autofill can ignore autocomplete=off. Keep fresh
+// credential controls empty and readonly until an explicit pointer or keyboard action.
+function unlockCredential(e){
+ const el=e.currentTarget
+ if(!el.readOnly)return
+ if(e.type==='keydown'&&(['Tab','Shift','Control','Alt','Meta','Escape','Enter'].includes(e.key)||e.key.startsWith('Arrow')))return
+ el.value='';el.readOnly=false
+}
+function credentialInput(name,type,extra={}){
+ return req(name,'',{type,autoComplete:'off',autoCapitalize:'none',spellCheck:false,readOnly:true,'data-credential':'true',
+  onPointerDown:unlockCredential,onKeyDown:unlockCredential,onPaste:unlockCredential,
+  onInput:e=>{if(e.currentTarget.readOnly)e.currentTarget.value=''},...extra})
+}
+function authEmail(label='Faculty email'){return field(label,credentialInput('email','email'))}
+function maskPasswords(container=document){
+ for(const el of container.querySelectorAll('input[data-credential]')){
+  if(el.readOnly)el.value=''
+  if(el.name==='password'||el.name==='confirm'){
+   el.type='password'
+   const toggle=el.nextElementSibling
+   if(toggle?.classList.contains('link')){toggle.textContent='Show';toggle.setAttribute('aria-pressed','false')}
+  }
+ }
+}
+function authForm(fn,...children){
+ return h('form',{autoComplete:'off',onSubmit:e=>{
+  e.preventDefault()
+  const target=e.currentTarget
+  const credentials=[...target.querySelectorAll('input[data-credential]')]
+  if(credentials.some(el=>el.readOnly||!el.value)){
+   maskPasswords(target);return notice('Enter your credentials to continue.','error')
+  }
+  // Snapshot form data before clearing password values from the DOM.
+  const values=Object.fromEntries(new FormData(target))
+  for(const el of credentials)if(el.name==='password'||el.name==='confirm'){el.value='';el.readOnly=true}
+  maskPasswords(target);fn(values,target)
+ }},...children)
+}
 function passwordField(name='password',label='Password'){
- return field(label,box('password',req(name,'',{type:'password',minLength:8,autoComplete:page==='Faculty login'?'current-password':'new-password'}),btn('Show',e=>{let x=e.target.previousElementSibling;x.type=x.type==='text'?'password':'text';e.target.textContent=x.type==='text'?'Hide':'Show'},'link')))
+ const reset=page==='Reset password'
+ return field(label,box('password',credentialInput(name,'password',{minLength:8,autoComplete:reset?'new-password':'off'}),
+ h('button',{type:'button',className:'link','aria-pressed':false,onClick:e=>{
+  const el=e.currentTarget.previousElementSibling
+  if(el.readOnly||!el.value){el.value='';el.type='password';return}
+  el.type=el.type==='password'?'text':'password';e.currentTarget.textContent=el.type==='text'?'Hide':'Show';e.currentTarget.setAttribute('aria-pressed',String(el.type==='text'))
+ }},'Show')))
 }
 function radarArt(mirror=false){
  // Every arm begins at the same core and extends beyond the panel's clipping boundary.
@@ -236,7 +280,7 @@ function loginPage(){
  })
  return box('entry',loginBrandRail(),
  box('authside',loginStars(true),radarArt(true),box('auth',sm('FACULTY PORTAL'),title(login?greeting():page),
- form(signIn,!reset&&emailField(),(login||reset)&&passwordField('password',login?'Password':'New password (8+ characters)'),submit(login?'Sign in':reset?'Update password':'Send recovery link',!client),login&&box('auth-links',link('Forgot password?',()=>go('Recover account')),link('Register as faculty',()=>go('Faculty registration')),link('Manager login',()=>go('Manager login')),link('Admin login',()=>go('Admin login')))),
+ authForm(signIn,!reset&&authEmail(),(login||reset)&&passwordField('password',login?'Password':'New password (8+ characters)'),submit(login?'Sign in':reset?'Update password':'Send recovery link',!client),login&&box('auth-links',link('Forgot password?',()=>go('Recover account')),link('Register as faculty',()=>go('Faculty registration')),link('Manager login',()=>go('Manager login')),link('Admin login',()=>go('Admin login')))),
  !login&&link('Back to login',()=>go('Faculty login')),
  !client&&txt('Connection library unavailable. Check your internet connection and reload.'))))
 }
@@ -262,8 +306,8 @@ function register(){
    if(result){go('Faculty login');notice(result)}else await enterFaculty()
   })
  }
- return box('setup',row(brandedNavigation(),link('Back to login',back)),panel('Faculty registration',form(create,
- box('equal',field('Full name',req('name',v.name)),field('Faculty email',req('email',v.email,{type:'email'})),field('Password (8+ characters)',req('password',v.password,{type:'password',minLength:8})),field('Confirm password',req('confirm',v.confirm,{type:'password',minLength:8}))),
+ return box('setup',row(brandedNavigation(),link('Back to login',back)),panel('Faculty registration',authForm(create,
+ box('equal',field('Full name',req('name',v.name)),authEmail(),field('Password (8+ characters)',credentialInput('password','password',{minLength:8,autoComplete:'new-password'})),field('Confirm password',credentialInput('confirm','password',{minLength:8,autoComplete:'new-password'}))),
  row(btn('Cancel',back),submit('Create faculty account')))))
 }
 function classroomPage(){
@@ -560,7 +604,7 @@ function managerEntry(){
  }catch(e){await client.auth.signOut({scope:'local'});throw e}
  })
  return box('entry',loginBrandRail(),
- box('authside',loginStars(true),radarArt(true),box('auth',sm('MANAGER'),title(page),form(sign,field('Manager email',req('email','',{type:'email',autoComplete:'email'})),!recover&&passwordField(),submit(recover?'Send recovery link':'Sign in as manager',!client),!recover&&box('auth-links',link('Forgot password?',()=>go('Manager recovery')))),recover&&link('Back to manager login',()=>go('Manager login')),btn('Back to faculty login',()=>go('Faculty login'),'admin-entry'))))
+ box('authside',loginStars(true),radarArt(true),box('auth',sm('MANAGER'),title(page),authForm(sign,authEmail('Manager email'),!recover&&passwordField(),submit(recover?'Send recovery link':'Sign in as manager',!client),!recover&&box('auth-links',link('Forgot password?',()=>go('Manager recovery')))),recover&&link('Back to manager login',()=>go('Manager login')),btn('Back to faculty login',()=>go('Faculty login'),'admin-entry'))))
 }
 let managerSections=[],managerFaculty=[],managerAssignments=[],managerSection=null,managerTab='Sections',managerGrid=[],managerDraft={},managerStudentEdit=null,managerFacultyEdit=null,managerTeaching=null,facultySelection=new Set(),managerSectionQuery='',managerFacultyQuery='',managerStudentQuery=''
 function clearManagerState(){managerSections=[];managerFaculty=[];managerAssignments=[];managerStudents=[];managerGrid=[];managerPreview=null;managerSection=null;managerDraft={};managerStudentEdit=managerFacultyEdit=managerTeaching=null;managerTab='Sections';facultySelection.clear();managerSectionQuery=managerFacultyQuery=managerStudentQuery=''}
@@ -773,7 +817,7 @@ function adminEntry(){
  })
  return box('entry',loginBrandRail(),
  box('authside',loginStars(true),radarArt(true),box('auth',sm('ADMINISTRATOR'),title(page),!EDU.adminEnabled&&sm('Administrator access is pending activation.'),
- form(submitAdmin,field('Admin email',req('email','',{type:'email',autoComplete:'email'})),
+ authForm(submitAdmin,authEmail('Admin email'),
  !recover&&passwordField('password','Password'),
  submit(recover?'Send recovery link':'Sign in as admin',!client||!EDU.adminEnabled),EDU.adminEnabled&&!recover&&box('auth-links',link('Forgot password?',()=>go('Admin recovery')))),
  recover&&link('Back to admin login',()=>go('Admin login')),
@@ -856,6 +900,11 @@ if(client)client.auth.onAuthStateChange(event=>{
 })
 window.addEventListener('resize',()=>{if(mobileMenuOpen&&!window.matchMedia?.('(max-width: 1099px)').matches){mobileMenuOpen=false;render()}else if(!window.Chart&&!activeModal)paint()})
 window.addEventListener('focus',syncCalendar)
+// Mask any revealed password when leaving the tab. Clear restored form state
+// on browser history restoration, without disturbing another logged-in tab.
+document.addEventListener('visibilitychange',()=>{if(document.hidden)maskPasswords()})
+window.addEventListener('pagehide',()=>{for(const el of document.querySelectorAll('input[data-credential]')){el.value='';el.readOnly=true}maskPasswords()})
+window.addEventListener('pageshow',e=>{if(e.persisted){for(const el of document.querySelectorAll('input[data-credential]')){el.value='';el.readOnly=true}maskPasswords()}})
 setInterval(syncCalendar,30000)
 render()
 
