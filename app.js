@@ -104,7 +104,7 @@ function navigationButtons(){
  return h('nav',{className:'history-nav','aria-label':'Page history'},arrow('Go back',-1,!backPages.length),arrow('Go forward',1,!forwardPages.length))
 }
 const brandedNavigation=()=>box('branded-navigation',navigationButtons(),brand())
-let accountDetailsOpen=false,mobileMenuOpen=false
+let accountDetailsOpen=false,passwordChangeOpen=false,mobileMenuOpen=false
 let modalView=null,activeModal=null,modalReturnFocus=null
 function modalPanel(label,close,...content){
  if(modalView)return null
@@ -121,7 +121,50 @@ function refreshLocks(){
  document.body.classList.toggle('layer-locked',!!activeModal||drawer||busy)
  if(activeModal||drawer){for(const el of mount.querySelectorAll('.page-surface .setup, .page-surface main, .page-surface button, .page-surface select, .page-surface a'))animationByElement.get(el)?.cancel()}
 }
-function closeAccount(){accountDetailsOpen=false;render()}
+function closeAccount(){accountDetailsOpen=false;passwordChangeOpen=false;render()}
+function openPasswordChange(){
+ if(!session?.uid||!account||busy)return
+ accountDetailsOpen=false;mobileMenuOpen=false;passwordChangeOpen=true;render()
+}
+function passwordChangeDialog(){
+ if(!session?.uid||!account||!passwordChangeOpen)return null
+ return modalPanel('Change password',closeAccount,
+  sm('Update the password for '+session.email+'. Use a new, unique password.'),
+  txt('After the change, you will be signed out and asked to log in with your new password. Other sessions will be revoked.'),
+  authForm(v=>task(()=>changeOwnPassword(v)),
+   passwordField('current_password','Current password',{minLength:1,autoComplete:'current-password'}),
+   passwordField('password','New password (12+ characters)',{minLength:12,autoComplete:'new-password'}),
+   passwordField('confirm','Confirm new password',{minLength:12,autoComplete:'new-password'}),
+   row(btn('Cancel',closeAccount),submit('Change password'))))
+}
+async function changeOwnPassword(v){
+ requireClient()
+ const actor=session
+ if(!actor?.uid||!account)throw Error('Sign in before changing your password.')
+ if(!v.current_password)throw Error('Enter your current password.')
+ if(typeof v.password!=='string'||v.password.length<12)throw Error('Use at least 12 characters for your new password.')
+ if(v.password!==v.confirm)throw Error('Your new passwords do not match.')
+ if(v.password===v.current_password)throw Error('Choose a different password.')
+ // Get the verified authenticated identity, not a user-editable email or role.
+ const {user}=await result(client.auth.getUser())
+ if(!user||user.id!==actor.uid||!user.email||session!==actor)throw Error('Your session has expired. Sign in again.')
+ const {data,error}=await client.auth.signInWithPassword({email:user.email,password:v.current_password})
+ if(error)throw Error('Current password could not be verified. Check it and try again.')
+ if(data?.user?.id!==actor.uid||session!==actor){
+  await logout()
+  throw Error('Account verification failed. Sign in again.')
+ }
+ await result(client.auth.updateUser({password:v.password}))
+ // Password has changed at this point; revoke refresh tokens for every session.
+ let revoked=false
+ try{const response=await client.auth.signOut({scope:'global'});revoked=!response.error}catch{}
+ if(!revoked){try{await client.auth.signOut({scope:'local'})}catch{}}
+ if(channel){try{await client.removeChannel(channel)}catch{}channel=null}
+ adminFilter=adminAssign='';directory=[];allClasses=[];clearManagerState()
+ cache=account=session=c=student=null;students=[];ci=-1;person='';day=today();navigationScope=null
+ passwordChangeOpen=accountDetailsOpen=false;go('Faculty login')
+ notice(revoked?'Password changed. Sign in again with your new password.':'Password changed, but revoking all other sessions could not be confirmed. Sign in again and review your account sessions.',revoked?'info':'error')
+}
 
 function accountControls(){
  const role=session.admin?'Administrator':session.manager?'Manager':'Faculty'
@@ -131,12 +174,12 @@ function accountControls(){
   box('account-wrap',
    h('button',{type:'button',className:'top-account-button'+(accountDetailsOpen?' active':''),title:ci>=0?'Account settings':'Account details','aria-label':'Account: '+name,...(ci<0?{'aria-expanded':accountDetailsOpen,'aria-haspopup':'dialog'}:{}),onClick:accountAction},
     box('avatar',initials(account).slice(0,2)),h('span',{className:'account-name'},name)),
-   ci<0&&accountDetailsOpen?modalPanel('Account details',closeAccount,b(name),sm(role),sm(session.email||''),row(btn('Close',closeAccount))):null),
+   ci<0&&accountDetailsOpen?modalPanel('Account details',closeAccount,b(name),sm(role),sm(session.email||''),row(btn('Close',closeAccount),main('Change password',openPasswordChange))):null),
   h('button',{type:'button',className:'top-logout-button',onClick:()=>{if(confirm('Sign out of EduRadar?'))task(logout)}},h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:'M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7'})),'Sign out'))
 }
 function go(p,id,fromHistory=false){
  const fromMobile=mobileMenuOpen
- accountDetailsOpen=false;mobileMenuOpen=false
+ accountDetailsOpen=false;passwordChangeOpen=false;mobileMenuOpen=false
  if(['Reports','Evaluation','Term summary','Add classroom','Timetable'].includes(p))p=account?(ci>=0?'Overview':'Classrooms'):'Faculty login'
  if(!fromHistory){
   const sameScope=syncNavigationScope()
@@ -191,10 +234,11 @@ function credentialInput(name,type,extra={}){
   onInput:e=>{if(e.currentTarget.readOnly)e.currentTarget.value=''},...extra})
 }
 function authEmail(label='Faculty email'){return field(label,credentialInput('email','email'))}
+const isPasswordCredential=el=>['current_password','password','confirm'].includes(el.name)
 function maskPasswords(container=document){
  for(const el of container.querySelectorAll('input[data-credential]')){
   if(el.readOnly)el.value=''
-  if(el.name==='password'||el.name==='confirm'){
+  if(isPasswordCredential(el)){
    el.type='password'
    const toggle=el.nextElementSibling
    if(toggle?.classList.contains('link')){toggle.textContent='Show';toggle.setAttribute('aria-pressed','false')}
@@ -211,13 +255,13 @@ function authForm(fn,...children){
   }
   // Snapshot form data before clearing password values from the DOM.
   const values=Object.fromEntries(new FormData(target))
-  for(const el of credentials)if(el.name==='password'||el.name==='confirm'){el.value='';el.readOnly=true}
+  for(const el of credentials)if(isPasswordCredential(el)){el.value='';el.readOnly=true}
   maskPasswords(target);fn(values,target)
  }},...children)
 }
-function passwordField(name='password',label='Password'){
+function passwordField(name='password',label='Password',options={}){
  const reset=page==='Reset password'
- return field(label,box('password',credentialInput(name,'password',{minLength:8,autoComplete:reset?'new-password':'off'}),
+ return field(label,box('password',credentialInput(name,'password',{minLength:8,autoComplete:reset?'new-password':'off',...options}),
  h('button',{type:'button',className:'link','aria-pressed':false,onClick:e=>{
   const el=e.currentTarget.previousElementSibling
   if(el.readOnly||!el.value){el.value='';el.type='password';return}
@@ -497,8 +541,8 @@ function tracker(){
 function screens(){
  if(!session.admin&&day<c.start&&page!=='Settings')return [head(page,classroomName()),panel('Class has not started',txt('Week 1 starts '+c.start))]
  if(page==='Overview')return overview()
- if(page==='Settings'&&session.admin)return [head('Administrator',session.email),panel('Classroom access',txt(classroomName()),datePicker(),btn('Admin dashboard',()=>go('Classrooms')))]
- if(page==='Settings')return [head('Faculty settings',session.email),panel(account.name,txt(classroomName()),sm('Week 1 starts '+c.start))]
+ if(page==='Settings'&&session.admin)return [head('Administrator',session.email),panel('Classroom access',txt(classroomName()),datePicker(),btn('Admin dashboard',()=>go('Classrooms'))),panel('Account security',main('Change password',openPasswordChange))]
+ if(page==='Settings')return [head('Faculty settings',session.email),panel(account.name,txt(classroomName()),sm('Week 1 starts '+c.start)),panel('Account security',main('Change password',openPasswordChange))]
  if(page==='Data management')return bulkPage()
  if(page==='Add student'&&session.admin)return addStudent()
  if(page==='Attendance')return attendancePage()
@@ -562,6 +606,7 @@ function render(){
  const previousModal=activeModal
  modalView=null
  const screen=page==='Faculty registration'?register():!account?loginPage():ci<0?classroomPage():shell()
+ if(passwordChangeOpen&&session&&account)passwordChangeDialog()
  if(modalView&&!previousModal)modalReturnFocus=document.activeElement
  activeModal=modalView
  const tree=h('div',{key:authKey},h('div',{className:'page-surface'},account&&ci>=0&&h('a',{href:'#main-content',className:'skip-link'},'Skip to main content'),screen),activeModal?.tree)
