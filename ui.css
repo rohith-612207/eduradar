@@ -213,3 +213,33 @@ table td:has(.attendance-check){text-align:center}
 .timetable-grid th small{font-size:10px;line-height:1.25}
 .timetable-grid select{width:100%;padding:4px;height:37px;font-size:12px}
 .timetable-grid .unmatched{border-color:#b33c39;color:#962f2b}
+
+/* Login feedback and continuous, subtle radar motion. */
+.auth-links{display:flex;align-items:flex-end;flex-direction:column;gap:4px;margin-top:-12px}
+.auth-links .link{padding:3px 0}
+.login-progress{position:fixed;z-index:20;top:24px;right:28px;display:flex;align-items:center;gap:12px;padding:13px 18px;background:var(--paper);color:var(--teal);border:1px solid #9bb8a8;border-radius:8px;box-shadow:0 4px 20px #213b2f18;font-weight:600;text-transform:none}
+.login-spinner{display:inline-block;width:21px;height:21px;border:2px solid #c8dcd1;border-top-color:var(--teal);border-radius:50%;animation:login-spin .75s linear infinite;flex:none}
+@keyframes login-spin{to{transform:rotate(360deg)}}
+.radarArt .arc{transform:none}
+.radarArt .arc:before{display:none}
+.radarArt .sweep{animation:radar-sweep 20s linear infinite}
+@keyframes radar-sweep{from{transform:rotate(-42deg)}to{transform:rotate(318deg)}}
+.planet-track{position:absolute;inset:0;animation:planet-orbit 32s linear infinite;transform:rotate(var(--start));animation-delay:var(--delay)}
+.planet{position:absolute;width:9px;height:9px;top:50%;left:98%;border-radius:50%;background:#a3c7b6;transform:translate(-50%,-50%);animation:planet-inward 18s linear infinite;animation-delay:var(--delay);opacity:0}
+.planet-track-0{--start:10deg;--delay:-2s}
+.planet-track-1{--start:82deg;--delay:-5s}
+.planet-track-2{--start:142deg;--delay:-8s}
+.planet-track-3{--start:215deg;--delay:-11s}
+.planet-track-4{--start:286deg;--delay:-14s}
+.planet-track-5{--start:340deg;--delay:-17s}
+.planet-track-1 .planet,.planet-track-4 .planet{background:#ebd28d;width:12px;height:12px}
+@keyframes planet-orbit{from{transform:rotate(var(--start))}to{transform:rotate(calc(var(--start) + 360deg))}}
+@keyframes planet-inward{0%{left:98%;opacity:0}8%{opacity:1}88%{opacity:1}100%{left:50%;opacity:0}}
+@media(prefers-reduced-motion:reduce){.radarArt .sweep,.planet-track,.planet,.login-spinner{animation:none!important}.planet{opacity:1;left:82%}.planet-track:nth-child(2n) .planet{left:70%}}
+/* Faculty bulk selection and recycle bin. */
+.bin-button{display:flex;align-items:center;gap:9px;color:var(--teal);min-height:42px}
+.faculty-table th:first-child,.faculty-table td:first-child{width:55px;text-align:center}
+.faculty-table th:last-child{width:31%}
+.manager-setup input.faculty-check{width:19px;height:19px;accent-color:var(--teal);cursor:pointer;vertical-align:middle}
+.danger-button{color:#962f2b;border-color:#c78b80;background:#fdf3f0}
+.danger-button:hover{color:#842720;background:#f8e9e6!important}
