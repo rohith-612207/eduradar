@@ -11,7 +11,7 @@ function slot(c,date,kind){
 }
 const lower=v=>String(v).trim().toLowerCase()
 const blankClass=meta=>({...meta,students:[],records:[],plans:[],reviews:[],notes:[],imports:[]})
-function recordKey(r){return JSON.stringify([r.id,r.kind,r.date,lower(r.topic||'')])}
+function recordKey(r){return JSON.stringify([r.id,r.kind,r.date,lower(r.topic||''),r.kind==='Attendance'?(r.period||0):0])}
 function applyRecord(c,r){
  let i=c.records.findIndex(a=>recordKey(a)===recordKey(r))
  if(i>=0)c.records.splice(i,1)
@@ -19,7 +19,8 @@ function applyRecord(c,r){
 }
 function snapshot(c,day){
  const byId=new Map(c.students.map(a=>[a.id,[]]))
- for(let r of c.records)if(r.date<=day&&r.kind!=='Final')byId.get(r.id)?.push(r)
+ const periodDates=new Set(c.records.filter(r=>r.kind==='Attendance'&&r.period>0).map(r=>JSON.stringify([r.id,r.date])))
+ for(let r of c.records)if(r.date<=day&&r.kind!=='Final'&&!(r.kind==='Attendance'&&!r.period&&periodDates.has(JSON.stringify([r.id,r.date]))))byId.get(r.id)?.push(r)
  return c.students.filter(a=>!a.enrolled||a.enrolled<=day).map(a=>{
  const rows=byId.get(a.id).sort((a,b)=>a.date.localeCompare(b.date)||a.kind.localeCompare(b.kind))
  const value=k=>{

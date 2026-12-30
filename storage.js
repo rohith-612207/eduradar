@@ -32,7 +32,7 @@ function hydrate(meta,rows){
  course.students=rows.students.map(a=>({uid:a.id,id:a.roll_number,name:a.student_name,enrolled:a.enrolled_on}))
  const assessments=new Map(rows.assessments.map(a=>[a.id,a]))
  course.records=[
- ...rows.attendance.map(r=>({id:ids.get(r.student_id),kind:'Attendance',date:r.on_date,topic:'',value:+r.present,max:1})),
+ ...rows.attendance.map(r=>({id:ids.get(r.student_id),kind:'Attendance',date:r.on_date,topic:'',period:r.period_no||0,value:+r.present,max:1})),
  ...rows.marks.map(r=>{
  const a=assessments.get(r.assessment_id)
  if(!a)throw Error('Classroom changed while reading marks. Reload the classroom.')
@@ -40,6 +40,7 @@ function hydrate(meta,rows){
  }),
  ...rows.final_grades.map(r=>({id:ids.get(r.student_id),kind:'Final',date:r.recorded_on,topic:'',value:+r.marks_obtained,max:+r.maximum_marks}))
  ]
+ course.timetable=rows.timetable||[]
  course.notes=rows.notes.map(n=>({id:ids.get(n.student_id),date:n.noted_on,text:n.body}))
  course.plans=rows.interventions.map(p=>{
  const last=rows.reassessments.filter(x=>x.intervention_id===p.id).sort((a,b)=>b.assessed_on.localeCompare(a.assessed_on))[0]
@@ -52,7 +53,7 @@ function hydrate(meta,rows){
 }
 async function loadClass(index){
  const owner=session,meta=account.classes[index]
- const order={students:'roll_number',attendance:'student_id,on_date',marks:'student_id,assessment_id',assessments:'id',final_grades:'student_id,recorded_on',notes:'noted_on,id',interventions:'created_on,id',reassessments:'assessed_on,id',imports:'committed_at,id'}
+ const order={students:'roll_number',attendance:'student_id,on_date,period_no',timetable:'weekday,period_no',marks:'student_id,assessment_id',assessments:'id',final_grades:'student_id,recorded_on',notes:'noted_on,id',interventions:'created_on,id',reassessments:'assessed_on,id',imports:'committed_at,id'}
  const classOwner=owner.admin?meta.faculty:owner.uid
  const current=()=>result(client.from('edu_classrooms').select('*').eq('owner_id',classOwner).eq('id',meta.uuid).single())
  for(let attempt=0;attempt<2;attempt++){
@@ -86,22 +87,24 @@ async function loginAccount(email,password,creation){
  }else await result(client.auth.signInWithPassword({email:address,password}))
  const {user}=await result(client.auth.getUser())
  if(!user)throw Error('Sign in again.')
- let faculty=await result(client.from('edu_faculty').select('full_name').eq('owner_id',user.id).maybeSingle())
+ let faculty=await result(client.from('edu_faculty').select('full_name,last_classroom_id').eq('owner_id',user.id).maybeSingle())
  if(!faculty){
  const profile=user.user_metadata?.profile
- if(!profile?.name||!profile?.classes?.length)throw Error('No teaching assignments found for this account. Complete faculty registration first.')
- await rpc('register',{p_name:profile.name,p_classes:teachingAssignments(profile.classes)})
+ if(!profile?.name)throw Error('No teaching assignments found for this account. Complete faculty registration first.')
+ await rpc('register',{p_name:profile.name,p_classes:teachingAssignments(profile.classes||[])})
  faculty={full_name:profile.name}
  }
  const list=await queryRows('classrooms',user.id,'year_no,department,section,subject,id')
  session={email:user.email,uid:user.id,version:1}
- account={name:faculty.full_name,classes:list.filter(m=>!m.archived).map(mapClass)}
+ account={name:faculty.full_name,classes:list.filter(m=>!m.archived).map(mapClass),lastClass:faculty.last_classroom_id}
+ await loadCatalogue()
  if(channel)await client.removeChannel(channel)
  channel=client.channel('faculty-'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'edu_classrooms',filter:'owner_id=eq.'+user.id},event=>{
  if(!session||busy)return
  if(ci<0){notice('Teaching assignments changed. Refresh the classroom list.');return}
  if(c.uuid!==event.new.id||c.revision>=event.new.revision)return
  if(['Overview','Alerts','Students','Classroom radar','Learning gaps'].includes(page))task(async()=>{await loadClass(ci);render()})
+ else if(page==='Data management'&&loaded){const pending=loaded;task(async()=>{await loadClass(ci);c=account.classes[ci];loaded={...validate(pending.matrix,c,day,kind),matrix:pending.matrix,name:pending.name};render();notice('Classroom refreshed. Review your import before saving.')})}
  else notice('Classroom updated elsewhere. Refresh before saving.')
  }).subscribe()
 }
@@ -129,7 +132,9 @@ async function sendOperation(op){
  return data
  }
  try{
- if(op.kind){
+ if(op.period){
+ await submit('save_period',{p_period:op.period,p_rows:op.rows.map(r=>rowFor('Attendance',r))})
+ }else if(op.kind){
  const writes=op.rows.filter(r=>op.kind==='Roster'||r.value!=null)
  if(writes.length)await submit('batch',{p_kind:op.kind,p_source:op.source||'manual',p_rows:writes.map(r=>rowFor(op.kind,r)),p_replace:!!op.replace})
  if(op.kind!=='Roster')for(const r of op.rows.filter(x=>x.value==null))

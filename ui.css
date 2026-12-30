@@ -155,3 +155,11 @@ th,td{padding:12px 9px}
 .auth .admin-entry:focus-visible{outline-offset:3px}
 .setup .panel table button.link{min-height:32px}
 
+
+/* Display capitalized UI copy without changing credentials or stored email identifiers. */
+body,button,input,textarea,select,option{text-transform:uppercase}
+.brand-name,.logo strong,input[type=password],.password input{text-transform:none}
+.attendance-check, .auth .attendance-check{width:22px;height:22px;accent-color:var(--teal);cursor:pointer}
+.attendance-check:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+table td:has(.attendance-check){text-align:center}
+.catalogue-pending{font-size:12px;line-height:1.4;font-weight:600;margin:0;padding:10px 0;max-width:100%;overflow-wrap:anywhere}
