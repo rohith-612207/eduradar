@@ -104,16 +104,34 @@ function navigationButtons(){
 }
 const brandedNavigation=()=>box('branded-navigation',navigationButtons(),brand())
 let accountDetailsOpen=false,mobileMenuOpen=false
+let modalView=null,activeModal=null,modalReturnFocus=null
+function modalPanel(label,close,...content){
+ if(modalView)return null
+ modalView={label,close,tree:h('div',{className:'modal-layer',key:label},h('div',{className:'modal-shade','aria-hidden':true}),h('section',{className:'modal-card',role:'dialog','aria-modal':true,'aria-labelledby':'dialog-title',tabIndex:-1},row(h('h2',{id:'dialog-title'},label),h('button',{type:'button',className:'modal-close','aria-label':'Close dialog',onClick:close},'×')), ...content))}
+ return null
+}
+function refreshLocks(){
+ const surface=mount.querySelector('.page-surface'),content=mount.querySelector('.content'),modal=mount.querySelector('.modal-card')
+ const drawer=mobileMenuOpen&&!!content&&!!window.matchMedia?.('(max-width: 1099px)').matches
+ if(surface)surface.inert=!!activeModal
+ if(content)content.inert=drawer
+ if(modal)modal.inert=busy
+ mount.inert=busy
+ document.body.classList.toggle('layer-locked',!!activeModal||drawer||busy)
+ if(activeModal||drawer){for(const el of mount.querySelectorAll('.page-surface .setup, .page-surface main, .page-surface button, .page-surface select, .page-surface a'))animationByElement.get(el)?.cancel()}
+}
+function closeAccount(){accountDetailsOpen=false;render()}
+
 function accountControls(){
  const role=session.admin?'Administrator':session.manager?'Manager':'Faculty'
  const name=account.name
- const accountAction=()=>{if(ci>=0)go('Settings');else{accountDetailsOpen=!accountDetailsOpen;render()}}
+ const accountAction=()=>{if(ci>=0)go('Settings');else{mobileMenuOpen=false;accountDetailsOpen=!accountDetailsOpen;render()}}
  return box('header-account-controls',
   box('account-wrap',
-   h('button',{type:'button',className:'top-account-button'+(accountDetailsOpen?' active':''),title:ci>=0?'Account settings':'Account details','aria-label':'Account: '+name,...(ci<0?{'aria-expanded':accountDetailsOpen,'aria-controls':'account-details'}:{}),onClick:accountAction},
+   h('button',{type:'button',className:'top-account-button'+(accountDetailsOpen?' active':''),title:ci>=0?'Account settings':'Account details','aria-label':'Account: '+name,...(ci<0?{'aria-expanded':accountDetailsOpen,'aria-haspopup':'dialog'}:{}),onClick:accountAction},
     box('avatar',initials(account).slice(0,2)),h('span',{className:'account-name'},name)),
-   ci<0&&accountDetailsOpen?h('div',{className:'account-details',id:'account-details',onKeyDown:e=>{if(e.key==='Escape'){accountDetailsOpen=false;render();document.querySelector('.top-account-button')?.focus()}}},b(name),sm(role),sm(session.email||'')):null),
-  h('button',{type:'button',className:'top-logout-button',onClick:()=>{if(confirm('Sign out of EduRadar?'))logout()}},h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:'M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7'})),'Sign out'))
+   ci<0&&accountDetailsOpen?modalPanel('Account details',closeAccount,b(name),sm(role),sm(session.email||''),row(btn('Close',closeAccount))):null),
+  h('button',{type:'button',className:'top-logout-button',onClick:()=>{if(confirm('Sign out of EduRadar?'))task(logout)}},h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:'M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7'})),'Sign out'))
 }
 function go(p,id,fromHistory=false){
  const fromMobile=mobileMenuOpen
@@ -137,12 +155,12 @@ function go(p,id,fromHistory=false){
 async function task(fn){
  if(busy)return
  const signingIn=!account&&['Faculty login','Manager login','Admin login'].includes(page)
- busy=true;document.body.classList.add('busy');mount.inert=true
+ busy=true;document.body.classList.add('busy');refreshLocks()
  mount.setAttribute('aria-busy','true')
  if(signingIn){document.body.classList.add('auth-loading');loginProgress.hidden=false}
  else activityProgress.hidden=false
  try{await fn()}catch(e){notice(e.message||'Unable to complete the request. Check your connection.','error')}
- finally{mount.inert=false;busy=false;document.body.classList.remove('busy','auth-loading');loginProgress.hidden=true;activityProgress.hidden=true;mount.removeAttribute('aria-busy')}
+ finally{busy=false;document.body.classList.remove('busy','auth-loading');loginProgress.hidden=true;activityProgress.hidden=true;mount.removeAttribute('aria-busy');refreshLocks();if(activeModal&&!document.activeElement?.closest('.modal-card'))mount.querySelector('.modal-card')?.focus({preventScroll:true})}
 }
 function save(op,message,destination=page){
  if(!session?.admin&&day!==today()){syncCalendar();return notice('The date changed. Review today’s form before saving.')}
@@ -156,7 +174,7 @@ async function logout(){
  adminFilter=adminAssign='';directory=[];allClasses=[];clearManagerState()
  if(channel){await client.removeChannel(channel);channel=null}
  if(client)await client.auth.signOut({scope:'local'})
- cache=account=session=c=student=null;students=[];ci=-1;person='';day=today();navigationScope=null;go('Faculty login')
+ cache=account=session=c=student=null;students=[];ci=-1;person='';day=today();navigationScope=null;if(page!=='Faculty login')go('Faculty login');else render()
 }
 const emailField=()=>field('Faculty email',req('email','',{type:'email',autoComplete:'email'}))
 function passwordField(name='password',label='Password'){
@@ -260,7 +278,7 @@ const datePicker=()=>field('Record date',req('date',day,{key:day,type:'date',min
 const calendarLabel=()=>new Intl.DateTimeFormat('en-IN',{dateStyle:'full',timeZone:'Asia/Kolkata'}).format(new Date())
 const rollOrder=(a,b)=>String(a.id??a.roll_number).localeCompare(String(b.id??b.roll_number),'en',{numeric:true,sensitivity:'base'})
 function syncCalendar(){
- if(busy||session?.admin||day===today())return
+ if(busy||activeModal||mobileMenuOpen||session?.admin||day===today())return
  day=today();loaded=null;attendancePeriod=0;focusTopic='';cache=null
  if(ci>=0&&page==='Student profile'&&!c.students.some(a=>a.id===person&&a.enrolled<=day))page='Students'
  render()
@@ -328,7 +346,7 @@ function bulkPage(){
  row(b(kind+' '+when),row(btn('Excel template',()=>exportExcel(kind,template)),btn('CSV template',()=>download(kind,template)))),
  sm('First worksheet · '+header.join(' / ')+(kind==='Attendance'?' · Use Present or Absent':'')+(kind!=='Roster'?' · Import applies to the selected period only.':'')),
  field('Choose Excel or CSV',h('input',{type:'file',key:day+kind,accept:'.xlsx,.csv',onChange:read}))),
- loaded&&panel('Review import',txt(loaded.name+' · '+loaded.rows.length+' valid rows · '+loaded.updates+' replacements'),...loaded.errors.slice(0,30).map(x=>box('bad',x)),table(header,loaded.rows.slice(0,15).map(r=>kind==='Roster'?[r.id,r.name]:kind==='Attendance'?[r.id,r.value?'Present':'Absent']:[r.id,r.value,r.max,...(kind==='Final'?[]:[r.topic])])),row(btn('Cancel',()=>{loaded=null;render()}),main('Confirm import',apply,!!loaded.errors.length))),
+ loaded&&modalPanel('Review import',()=>{loaded=null;render()},txt(loaded.name+' · '+loaded.rows.length+' valid rows · '+loaded.updates+' replacements'),...loaded.errors.slice(0,30).map(x=>box('bad',x)),table(header,loaded.rows.slice(0,15).map(r=>kind==='Roster'?[r.id,r.name]:kind==='Attendance'?[r.id,r.value?'Present':'Absent']:[r.id,r.value,r.max,...(kind==='Final'?[]:[r.topic])])),row(btn('Cancel',()=>{loaded=null;render()}),main('Confirm import',apply,!!loaded.errors.length))),
  panel('Import history',table(['File','Type','Period','Rows'],c.imports.map(r=>[r.name,r.kind,r.when,r.n])))]
 }
 const weekdays=['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY']
@@ -455,6 +473,7 @@ function screens(){
  }
 }
 function setMobileMenu(open){
+ if(busy||activeModal)return
  mobileMenuOpen=open;render()
  const target=open?'.mobile-close':'.mobile-menu'
  document.querySelector(target)?.focus({preventScroll:true})
@@ -477,10 +496,10 @@ function useServerSnapshot(){
   const request={key};cache=request
   client.rpc('edu_snapshot',{p_class:c.uuid,p_day:day}).then(({data,error})=>{
    if(cache!==request)return
-   if(error)return notice('Server scores unavailable. Showing local calculations.')
+   if(error||!Array.isArray(data))return notice('Server scores unavailable. Showing local calculations.')
    request.rows=new Map(data.map(r=>[r.roll_number,r]))
-   if(!['Attendance','Assessments','Plan intervention','Add student','Data management','Interventions'].includes(page)&&!document.querySelector('textarea:focus,input:focus'))render()
-  })
+   if(!busy&&!activeModal&&!mobileMenuOpen&&!['Attendance','Assessments','Plan intervention','Add student','Data management','Interventions'].includes(page)&&!document.querySelector('textarea:focus,input:focus'))render()
+  }).catch(()=>{if(cache===request)notice('Server scores unavailable. Showing local calculations.')})
  }
  if(!cache.rows)return
  for(const a of students){
@@ -496,14 +515,26 @@ const motionAllowed=()=>!window.matchMedia?.('(prefers-reduced-motion: reduce)')
 function render(){
  syncNavigationScope();series=[];document.title=page+' | EduRadar'
  if(ci>=0){c=account.classes[ci];w=weekOf(c,day);students=snapshot(c,day).sort(rollOrder);useServerSnapshot();student=students.find(a=>a.id===person);if(page==='Student profile'&&!student)page='Students'}
- const tree=h('div',{key:authKey},account&&ci>=0&&h('a',{href:'#main-content',className:'skip-link'},'Skip to main content'),page==='Faculty registration'?register():!account?loginPage():ci<0?classroomPage():shell())
+ const previousModal=activeModal
+ modalView=null
+ const screen=page==='Faculty registration'?register():!account?loginPage():ci<0?classroomPage():shell()
+ if(modalView&&!previousModal)modalReturnFocus=document.activeElement
+ activeModal=modalView
+ const tree=h('div',{key:authKey},h('div',{className:'page-surface'},account&&ci>=0&&h('a',{href:'#main-content',className:'skip-link'},'Skip to main content'),screen),activeModal?.tree)
+
  if(root)ReactDOM.flushSync(()=>root.render(tree));else mount.replaceChildren(tree)
- paint()
+ refreshLocks()
+ if(activeModal&&activeModal.label!==previousModal?.label){
+  if(!busy)mount.querySelector('.modal-card')?.focus({preventScroll:true})
+ }else if(previousModal&&!activeModal){
+  if(!busy&&modalReturnFocus?.isConnected)modalReturnFocus.focus({preventScroll:true})
+  modalReturnFocus=null
+ }
+ if(!activeModal)paint()
  const view=JSON.stringify([page,ci,page==='Student profile'?person:null,session?.manager?managerTab:null,session?.manager?managerSection:null])
  if(renderedView!==null&&view!==renderedView){
   // Keep the sidebar and the SVG spiral stable; only the incoming page content fades.
-  if(motionAllowed())mount.querySelector('.auth, .content main, .setup')?.animate?.(
-   [{opacity:.58},{opacity:1}],{duration:210,easing:'ease-out'})
+  if(!activeModal&&motionAllowed())animateOnce(mount.querySelector('.auth, .content main, .setup'),[{opacity:.76},{opacity:1}],{duration:160,easing:'ease-out'})
  }
  renderedView=view
 }
@@ -541,11 +572,11 @@ async function managerReload(){
  if(managerSection&&!selectedSection())managerSection=null
 }
 async function managerOpen(s){
+ const params=sectionParams(s)
+ const [roster,assignments,grid]=await Promise.all([rpc('manager_roster',params),rpc('manager_assignments',params),rpc('manager_timetable',params)])
  if(managerSection!==sectionKey(s))managerStudentQuery=''
  managerSection=sectionKey(s);managerPreview=null;managerStudentEdit=null
- const params=sectionParams(s)
- ;[managerStudents,managerAssignments,managerGrid]=await Promise.all([rpc('manager_roster',params),rpc('manager_assignments',params),rpc('manager_timetable',params)])
- managerStudents.sort(rollOrder);render()
+ managerStudents=roster.sort(rollOrder);managerAssignments=assignments;managerGrid=grid;render()
 }
 const managerName=id=>managerFaculty.find(f=>f.owner_id===id)?.full_name||'Faculty unavailable'
 const searchMatch=(q,...fields)=>lower(q).split(/\s+/).filter(Boolean).every(word=>lower(fields.join(' ')).includes(word))
@@ -554,11 +585,11 @@ function managerSearch(label,value,change,shown,total){
 }
 function managerHome(){
  const sel=selectedSection(),refresh=()=>task(async()=>{await managerReload();if(selectedSection())await managerOpen(selectedSection());else render()})
- const tab=k=>{managerTab=k;managerFacultyQuery='';managerStudentEdit=managerFacultyEdit=null;managerPreview=null;facultySelection.clear();render()}
+ const tab=k=>{if(managerTab===k&&!managerSection)return;managerSection=null;managerTab=k;managerFacultyQuery='';managerStudentEdit=managerFacultyEdit=null;managerPreview=null;facultySelection.clear();render()}
  const matchingSections=managerSections.filter(x=>searchMatch(managerSectionQuery,years[x.year_no-1],x.department,x.section,x.archived?'Archived':'Active'))
  return box('setup manager-setup',row(brandedNavigation(),row(btn('Refresh',refresh),accountControls())),head('Manager dashboard',''),
  row(box('manager-tabs',...['Sections','Faculty'].map(k=>btn(k,()=>tab(k),managerTab===k?'active':''))),btn([h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.7,'aria-hidden':true},h('path',{d:'M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7'})),'Recycle bin ('+managerFaculty.filter(f=>f.archived).length+')'],()=>tab('Recycle bin'),'bin-button '+(managerTab==='Recycle bin'?'active':''))),
- managerTab==='Faculty'||managerTab==='Recycle bin'?managerFacultyPage():[
+ managerTab==='Faculty'||managerTab==='Recycle bin'?managerFacultyPage():sel?[row(btn('← All sections',()=>{managerSection=null;managerStudentEdit=null;managerPreview=null;render()})),managerSectionDetails(sel)]:[
  panel('Add section',form(v=>task(async()=>{
   await rpc('manager_create_section',{p_dept:v.dept,p_year:years.indexOf(v.year)+1,p_section:v.section,p_start:v.start})
   managerDraft={};await managerReload();const found=managerSections.find(x=>x.department===v.dept&&x.year_no===years.indexOf(v.year)+1&&x.section===v.section.trim().toUpperCase());if(found)await managerOpen(found);notice('Section created.')
@@ -567,7 +598,7 @@ function managerHome(){
  field('Section',req('section','',{maxLength:25})),field('Week 1 starts',req('start',today(),{type:'date',min:'2000-01-01',max:'2100-01-01'})),
  submit('Add section')))),
  panel('Sections',!managerSections.length&&txt('No classes available'),!!managerSections.length&&managerSearch('Search sections by year, branch or section',managerSectionQuery,q=>{managerSectionQuery=q;render()},matchingSections.length,managerSections.length),table(['Year','Branch','Section','Week 1','Status','Action'],matchingSections.map(x=>[years[x.year_no-1],x.department,x.section,x.starts_on,x.archived?'Archived':'Active',btn('Manage',()=>task(()=>managerOpen(x)),sectionKey(x)===managerSection?'active':'')]))),
- sel?managerSectionDetails(sel):panel('Weekly timetable',txt(managerSections.some(s=>!s.archived)?'Select a registered class to view its timetable.':'No classes available'))
+ panel('Weekly timetable',txt(managerSections.some(s=>!s.archived)?'Select a registered class to view its timetable.':'No classes available'))
  ])
 }
 function managerFacultyPage(){
@@ -593,7 +624,7 @@ function managerFacultyPage(){
  !!available.length&&managerSearch('Search faculty by name or email',managerFacultyQuery,q=>{managerFacultyQuery=q;facultySelection.clear();render()},rows.length,available.length),
  rows.length?row(sm(selected.length+' selected'),row(bin?btn('Restore selected',()=>batch(selected,'restore'),'',!selected.length):btn('Move selected to bin',()=>batch(selected,'archive'),'',!selected.length),bin&&btn('Delete selected permanently',()=>batch(selected,'purge'),'danger-button',!selected.length))):null,
  rows.length?h('div',{className:'faculty-table'},table([check(rows.length>0&&selected.length===rows.length,'Select all faculty',checked=>{facultySelection.clear();if(checked)rows.forEach(f=>facultySelection.add(f.owner_id));render()}),'Name','Email','Actions'],rows.map(f=>[check(facultySelection.has(f.owner_id),'Select '+f.full_name,checked=>toggle(f.owner_id,checked)),f.full_name,f.email,bin?row(link('Restore',()=>batch([f.owner_id],'restore')),btn('Delete permanently',()=>batch([f.owner_id],'purge'),'danger-button')):row(link('Edit',()=>{managerFacultyEdit=f.owner_id;render()}),link('Move to bin',()=>batch([f.owner_id],'archive')))]))):txt(available.length?'No matching faculty.':bin?'Recycle bin is empty.':'No registered faculty available.')),
- editing&&panel('Edit faculty',form(v=>task(async()=>{await rpc('manager_faculty_change',{p_faculty:editing.owner_id,p_name:v.name,p_archived:false});await reload();notice('Faculty updated.')}),field('Full name',req('name',editing.full_name)),row(btn('Cancel',()=>{managerFacultyEdit=null;render()}),submit('Save faculty'))))]
+ editing&&modalPanel('Edit faculty',()=>{managerFacultyEdit=null;render()},form(v=>task(async()=>{await rpc('manager_faculty_change',{p_faculty:editing.owner_id,p_name:v.name,p_archived:false});await reload();notice('Faculty updated.')}),field('Full name',req('name',editing.full_name)),row(btn('Cancel',()=>{managerFacultyEdit=null;render()}),submit('Save faculty'))))]
 }
 function managerSectionDetails(s){
  const params=sectionParams(s),subjects=subjectsFor(years[s.year_no-1],s.department),activeFaculty=managerFaculty.filter(f=>!f.archived)
@@ -628,8 +659,8 @@ function managerSectionDetails(s){
  panel('Student roster',
  !s.archived&&form(v=>{try{const check=validate([layouts.Roster,[v.roll,v.name]],{students:[],records:[],start:today()},today(),'Roster');if(check.errors.length)throw Error(check.errors[0]);if(managerStudents.some(a=>a.roll_number===check.rows[0].id))throw Error('Roll number already exists. Use Edit or Restore.');importRows(check.rows)}catch(e){notice(e.message)}},box('manager-form-row',field('Roll number',req('roll','',{maxLength:50})),field('Student name',req('name')),submit('Add student'))),
  !s.archived&&row(row(btn('Excel template',()=>exportExcel('Roster',[layouts.Roster])),btn('CSV template',()=>download('Roster',[layouts.Roster]))),field('Upload student data',h('input',{type:'file',accept:'.xlsx,.csv',onChange:e=>{const file=e.target.files[0];if(file)task(async()=>{managerPreview=validate(await readFile(file),{students:[],records:[],start:today()},today(),'Roster');render()})}}))),
- managerPreview&&box('manager-preview',h('h2',null,'Review roster'),...managerPreview.errors.map(t=>box('bad',t)),table(['Roll number','Student'],managerPreview.rows.map(r=>[r.id,r.name])),row(btn('Cancel',()=>{managerPreview=null;render()}),main('Save roster',()=>importRows(managerPreview.rows),!!managerPreview.errors.length))),
- studentEditing&&form(v=>changeStudent(studentEditing,v.name,studentEditing.archived,v.roll),box('manager-form-row',field('Roll number',req('roll',studentEditing.roll_number,{maxLength:50})),field('Student name',req('name',studentEditing.student_name)),row(btn('Cancel',()=>{managerStudentEdit=null;render()}),submit('Save student')))),
+ managerPreview&&modalPanel('Review roster',()=>{managerPreview=null;render()},...managerPreview.errors.map(t=>box('bad',t)),table(['Roll number','Student'],managerPreview.rows.map(r=>[r.id,r.name])),row(btn('Cancel',()=>{managerPreview=null;render()}),main('Save roster',()=>importRows(managerPreview.rows),!!managerPreview.errors.length))),
+ studentEditing&&modalPanel('Edit student',()=>{managerStudentEdit=null;render()},form(v=>changeStudent(studentEditing,v.name,studentEditing.archived,v.roll),box('manager-form-row',field('Roll number',req('roll',studentEditing.roll_number,{maxLength:50})),field('Student name',req('name',studentEditing.student_name)),row(btn('Cancel',()=>{managerStudentEdit=null;render()}),submit('Save student'))))),
  !!managerStudents.length&&managerSearch('Search students by roll number or name',managerStudentQuery,q=>{managerStudentQuery=q;render()},matchingStudents.length,managerStudents.length),
  table(['Roll number','Student','Status','Actions'],matchingStudents.map(a=>[a.roll_number,a.student_name,a.archived?'Archived':'Active',!s.archived&&row(link('Edit',()=>{managerStudentEdit=a.roll_number;render()}),link(a.archived?'Restore':'Archive',()=>changeStudent(a,a.student_name,!a.archived)))]))),
  managerTimetable(s,subjects,reload))
@@ -704,7 +735,7 @@ function adminHome(){
  head('Admin dashboard',session.email),strip(metric('Faculty',directory.length),metric('Active classes',allClasses.filter(x=>!x.archived).length),metric('Archived',allClasses.filter(x=>x.archived).length)),
  panel('Faculty',directory.length?table(['Name','Email','Classes','Actions'],directory.map(f=>[f.full_name,f.email,allClasses.filter(x=>x.owner_id===f.owner_id).length,
  row(link('View',()=>{adminFilter=f.owner_id;adminAssign='';render()}),link('Assign class',()=>{adminAssign=f.owner_id;render()}))])):sm('No faculty have completed registration yet.')),
- selected&&panel('Assign class to '+selected.full_name,form(v=>task(async()=>{
+ selected&&modalPanel('Assign class to '+selected.full_name,()=>{adminAssign='';render()},form(v=>task(async()=>{
  await rpc('admin_assign',{p_faculty:selected.owner_id,p_department:v.dept,p_year:years.indexOf(v.year)+1,p_subject:v.subject,p_section:v.section,p_start:v.start})
  await reloadAdmin();adminFilter=selected.owner_id;adminAssign='';render();notice('Teaching assignment saved.')
  }),box('assign',field('Year',choice('year',years)),field('Department',req('dept')),field('Subject',req('subject')),field('Section',req('section','',{maxLength:25})),field('Week 1 starts',req('start','',{type:'date'}))),
@@ -723,19 +754,35 @@ const activityProgress=document.createElement('div');activityProgress.className=
 const activitySpin=document.createElement('span');activitySpin.className='login-spinner';activitySpin.setAttribute('aria-hidden','true')
 activityProgress.append(activitySpin,document.createTextNode('Working…'));document.body.append(activityProgress)
 document.addEventListener('keydown',e=>{
- if(!mobileMenuOpen||busy||!window.matchMedia?.('(max-width: 1099px)').matches)return
- if(e.key==='Escape'){e.preventDefault();setMobileMenu(false)}
+ if(busy)return
+ const drawer=mobileMenuOpen&&window.matchMedia?.('(max-width: 1099px)').matches
+ const layer=activeModal?mount.querySelector('.modal-card'):drawer?mount.querySelector('#class-navigation'):null
+ if(!layer)return
+ if(e.key==='Escape'){e.preventDefault();if(activeModal)activeModal.close();else setMobileMenu(false)}
  if(e.key==='Tab'){
-  const controls=[...document.querySelectorAll('#class-navigation button:not(:disabled)')]
-  if(!controls.length)return
+  const controls=[...layer.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex="0"]')].filter(el=>el.getClientRects().length)
+  if(!controls.length){e.preventDefault();return}
   if(!controls.includes(document.activeElement)||(e.shiftKey&&document.activeElement===controls[0])||(!e.shiftKey&&document.activeElement===controls.at(-1))){e.preventDefault();controls[e.shiftKey?controls.length-1:0].focus()}
  }
 })
-// The click response runs without delaying the action or intercepting navigation.
+const animationByElement=new WeakMap()
+function animateOnce(el,keyframes,options){
+ if(!el?.animate)return
+ animationByElement.get(el)?.cancel()
+ const animation=el.animate(keyframes,options)
+ animationByElement.set(el,animation)
+}
+function blockCoveredAction(event){
+ const drawer=mobileMenuOpen&&window.matchMedia?.('(max-width: 1099px)').matches
+ if(busy||(activeModal&&!event.target.closest?.('.modal-card'))||(drawer&&!event.target.closest?.('#class-navigation, .mobile-shade'))){
+  event.preventDefault();event.stopImmediatePropagation()
+ }
+}
+for(const type of ['click','submit','change','keydown','pointerdown'])mount.addEventListener(type,blockCoveredAction,true)
 function pressFeedback(event){
  const control=event.target.closest?.('button:not(:disabled), select:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"])')
  if(!control||!motionAllowed()||busy||(event.type==='change'&&control.tagName!=='SELECT'))return
- control.animate?.([{scale:'0.98'},{scale:'1.012',offset:.56},{scale:'1'}],{duration:190,easing:'ease-out'})
+ animateOnce(control,[{scale:'0.975'},{scale:'1.018',offset:.52},{scale:'0.996',offset:.8},{scale:'1'}],{duration:230,easing:'cubic-bezier(.2,.75,.3,1)'})
 }
 mount.addEventListener('click',pressFeedback,true)
 mount.addEventListener('change',pressFeedback,true)
@@ -745,7 +792,7 @@ if(client)client.auth.onAuthStateChange(event=>{
  if(event==='PASSWORD_RECOVERY'){backPages=[];forwardPages=[];navigationScope=null;go('Reset password')}
  if(event==='SIGNED_OUT'&&account){directory=[];allClasses=[];clearManagerState();session=account=c=student=cache=null;students=[];ci=-1;go('Faculty login')}
 })
-window.addEventListener('resize',()=>{if(!window.Chart)paint()})
+window.addEventListener('resize',()=>{if(mobileMenuOpen&&!window.matchMedia?.('(max-width: 1099px)').matches){mobileMenuOpen=false;render()}else if(!window.Chart&&!activeModal)paint()})
 window.addEventListener('focus',syncCalendar)
 setInterval(syncCalendar,30000)
 render()

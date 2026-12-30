@@ -320,3 +320,29 @@ body{min-width:0}
 @media(prefers-reduced-motion:reduce){.activity-progress{animation:none}}
 @media print{.table-scroll{overflow:visible}.table-scroll>table{min-width:0!important}.skip-link,.activity-progress,.mobile-menu,.mobile-close,.mobile-shade{display:none!important}}
 @media(max-width:1099px){.shell aside .nav,.shell aside .classselect{min-height:44px}}
+
+/* A single top-level modal; the covered page is inert and cannot scroll. */
+body.layer-locked{overflow:hidden}
+.page-surface[inert]{pointer-events:none}
+.content[inert]{pointer-events:none}
+.modal-layer{position:fixed;inset:0;z-index:25;display:grid;place-items:center;padding:clamp(12px,3vw,40px);isolation:isolate}
+.modal-shade{position:absolute;inset:0;background:#182b2670;animation:modal-veil .15s ease-out}
+.modal-card{position:relative;z-index:1;width:min(680px,100%);max-height:calc(100dvh - 2 * clamp(12px,3vw,40px));overflow:auto;overscroll-behavior:contain;display:grid;gap:19px;padding:clamp(18px,3vw,30px);background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 20px 65px #152b3840;animation:modal-enter .21s cubic-bezier(.2,.75,.3,1);outline:none;text-transform:none}
+.modal-card>form{display:grid;gap:16px}
+.modal-card h2{font-size:24px;overflow-wrap:anywhere}
+.modal-card .modal-close{display:grid;place-items:center;flex-shrink:0;width:40px;height:40px;font-size:24px;line-height:1;padding:0}
+.modal-card>.row:first-child{flex-wrap:nowrap}
+.modal-card .assign,.modal-card .manager-form-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+.modal-card input,.modal-card select{width:100%}
+.modal-card .assign:has(label:not([hidden]):nth-child(3)){grid-template-columns:repeat(2,minmax(0,1fr))}
+.modal-card .table-scroll{max-height:48vh}
+.activity-progress{z-index:31}
+.toast{z-index:32;pointer-events:none}
+@keyframes modal-enter{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes modal-veil{from{opacity:0}to{opacity:1}}
+@media(max-width:600px){.modal-card .assign,.modal-card .manager-form-row,.modal-card .assign:has(label:not([hidden]):nth-child(3)){grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.modal-card,.modal-shade{animation:none!important}}
+@media print{.modal-layer{display:none!important}}
+html{scrollbar-gutter:stable}
+.modal-card .row>button{white-space:normal}
+.modal-card .modal-close{white-space:nowrap}
