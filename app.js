@@ -471,12 +471,22 @@ function useServerSnapshot(){
   a.gaps=r.gaps.map(k=>a.topics.get(k)?.at(-1).topic||k);a.flag=a.band===2||a.gaps.length>0
  }
 }
+// Animate navigation, not background data refreshes or form edits.
+let renderedView=null
+const motionAllowed=()=>!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 function render(){
  syncNavigationScope();series=[];document.title=page+' | EduRadar'
  if(ci>=0){c=account.classes[ci];w=weekOf(c,day);students=snapshot(c,day).sort(rollOrder);useServerSnapshot();student=students.find(a=>a.id===person);if(page==='Student profile'&&!student)page='Students'}
  const tree=h('div',{key:authKey},page==='Faculty registration'?register():!account?loginPage():ci<0?classroomPage():shell())
  if(root)ReactDOM.flushSync(()=>root.render(tree));else mount.replaceChildren(tree)
  paint()
+ const view=JSON.stringify([page,ci,page==='Student profile'?person:null,session?.manager?managerTab:null,session?.manager?managerSection:null])
+ if(renderedView!==null&&view!==renderedView&&motionAllowed()){
+  // Keep the sidebar and the SVG spiral stable; only the incoming page content fades.
+  mount.querySelector('.authside, .content main, .setup')?.animate?.(
+   [{opacity:.58},{opacity:1}],{duration:210,easing:'ease-out'})
+ }
+ renderedView=view
 }
 let directory=[],allClasses=[],adminFilter='',adminAssign=''
 async function reloadAdmin(){
@@ -679,7 +689,17 @@ function adminHome(){
 const loginProgress=document.createElement('div')
 loginProgress.className='login-progress';loginProgress.hidden=true;loginProgress.setAttribute('role','status');loginProgress.setAttribute('aria-live','polite')
 const progressSpin=document.createElement('span');progressSpin.className='login-spinner';progressSpin.setAttribute('aria-hidden','true')
-loginProgress.append(progressSpin,document.createTextNode('Signing in…'));document.body.append(loginProgress)
+const progressCard=document.createElement('div');progressCard.className='login-progress-card'
+progressCard.append(progressSpin,document.createTextNode('Signing in…'))
+loginProgress.append(progressCard);document.body.append(loginProgress)
+// The click response runs without delaying the action or intercepting navigation.
+function pressFeedback(event){
+ const control=event.target.closest?.('button:not(:disabled), select:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"])')
+ if(!control||!motionAllowed()||busy||(event.type==='change'&&control.tagName!=='SELECT'))return
+ control.animate?.([{scale:'0.98'},{scale:'1.012',offset:.56},{scale:'1'}],{duration:190,easing:'ease-out'})
+}
+mount.addEventListener('click',pressFeedback,true)
+mount.addEventListener('change',pressFeedback,true)
 const feedback=document.createElement('div')
 feedback.id='message';feedback.className='toast';feedback.setAttribute('role','status');feedback.hidden=true;document.body.append(feedback)
 if(client)client.auth.onAuthStateChange(event=>{

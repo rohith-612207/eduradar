@@ -205,9 +205,16 @@ table td:has(.attendance-check){text-align:center}
 /* Login feedback and continuous, subtle radar motion. */
 .auth-links{display:flex;align-items:flex-end;flex-direction:column;gap:4px;margin-top:-10px}
 .auth-links .link{padding:3px 0}
-.login-progress{position:fixed;z-index:20;top:24px;right:28px;display:flex;align-items:center;gap:12px;padding:13px 18px;background:var(--paper);color:var(--teal);border:1px solid #9bb8a8;border-radius:8px;box-shadow:0 4px 20px #213b2f18;font-weight:600;text-transform:none}
-.login-spinner{display:inline-block;width:21px;height:21px;border:2px solid #c8dcd1;border-top-color:var(--teal);border-radius:50%;animation:login-spin .75s linear infinite;flex:none}
+.login-progress{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(22,42,36,.26);animation:login-overlay-in .14s ease-out;font-weight:600;text-transform:none;touch-action:none}
+.login-progress-card{display:grid;justify-items:center;gap:13px;min-width:144px;padding:24px 28px;background:var(--paper);color:var(--teal);border:1px solid #c3d6cb;border-radius:12px;box-shadow:0 12px 36px #192f2750;font-size:14px;line-height:1.4}
+.login-spinner{display:block;width:38px;height:38px;border:3px solid #d8e5de;border-top-color:var(--teal);border-radius:50%;animation:login-spin .78s linear infinite}
 @keyframes login-spin{to{transform:rotate(360deg)}}
+@keyframes login-overlay-in{from{opacity:0}to{opacity:1}}
+/* Press feedback uses independent scale, so existing positioned controls keep their transforms. */
+button:not(:disabled),select:not(:disabled),a[href],[role="button"]:not([aria-disabled="true"]){transition:background .15s,color .15s,box-shadow .15s,scale .18s cubic-bezier(.2,.8,.3,1.45)}
+button:not(:disabled):active,select:not(:disabled):active,a[href]:active,[role="button"]:not([aria-disabled="true"]):active{scale:.975}
+@media(prefers-reduced-motion:reduce){.login-progress{animation:none!important}button:not(:disabled):active,select:not(:disabled):active,a[href]:active,[role="button"]:not([aria-disabled="true"]):active{scale:1}}
+@media print{.login-progress{display:none!important}}
 /* Full-panel off-centre spiral; base arms stay attached to the core. */
 .spiral-arm,.spiral-renewal{fill:none;stroke:#83b9a5;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .spiral-arm{opacity:.72}
