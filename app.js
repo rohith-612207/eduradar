@@ -159,7 +159,29 @@ const emailField=()=>field('Faculty email',req('email','',{type:'email',autoComp
 function passwordField(name='password',label='Password'){
  return field(label,box('password',req(name,'',{type:'password',minLength:8,autoComplete:page==='Faculty login'?'current-password':'new-password'}),btn('Show',e=>{let x=e.target.previousElementSibling;x.type=x.type==='text'?'password':'text';e.target.textContent=x.type==='text'?'Hide':'Show'},'link')))
 }
-function radarArt(){return h('div',{className:'radarArt','aria-hidden':true},...Array.from({length:5},(_,i)=>box('arc arc'+i)),box('sweep'),...Array.from({length:6},(_,i)=>h('div',{key:i,className:'planet-track planet-track-'+i},box('planet'))),box('point'))}
+function radarArt(){
+ // One continuous curved trajectory per arm: the dot follows precisely the same path.
+ const curve='M 251 -18 C 253 48 207 112 135 119 C 67 125 14 58 0 0'
+ const arms=[{angle:2,scale:1,phase:.7},{angle:64,scale:.92,phase:2.8},{angle:121,scale:1.03,phase:5.1},{angle:185,scale:.88,phase:7.2},{angle:242,scale:1.02,phase:9.3},{angle:305,scale:.95,phase:11.4}]
+ const animate=(attributeName,values,keyTimes,begin)=>h('animate',{attributeName,values,keyTimes,begin,dur:'13s',repeatCount:'indefinite',calcMode:'linear'})
+ const moving=arms.map(({angle,scale,phase},i)=>{
+  const begin='-'+phase+'s',gold=i===1||i===4
+  return h('g',{key:i,transform:'rotate('+angle+') scale('+scale+')'},
+   h('path',{className:'spiral-arm',d:curve,pathLength:100,strokeDasharray:'100 100',strokeDashoffset:100,opacity:0},
+    animate('stroke-dashoffset','100;0;0;-100','0;0.30;0.43;1',begin),
+    animate('opacity','0;0.92;0.92;0','0;0.08;0.91;1',begin)),
+   h('circle',{className:gold?'spiral-planet gold-planet':'spiral-planet',r:gold?6.5:5,opacity:0},
+    h('animateMotion',{path:curve,begin,dur:'13s',repeatCount:'indefinite',calcMode:'paced'}),
+    animate('opacity','0;1;1;0','0;0.07;0.89;1',begin)))
+ })
+ // A stationary version keeps the same visual identity for reduced-motion preferences.
+ const still=arms.map(({angle,scale},i)=>h('g',{key:i,transform:'rotate('+angle+') scale('+scale+')'},
+  h('path',{className:'spiral-arm',d:curve}),
+  h('circle',{className:i===1||i===4?'spiral-planet gold-planet':'spiral-planet',cx:135,cy:119,r:i===1||i===4?6.5:5})))
+ return h('svg',{className:'radarArt','aria-hidden':true,viewBox:'-300 -300 600 600',focusable:false},
+  h('g',{className:'spiral-rotor'},moving),h('g',{className:'spiral-still'},still),
+  h('circle',{className:'spiral-core',cx:0,cy:0,r:3}))
+}
 function loginPage(){
  if(page==='Manager login'||page==='Manager recovery')return managerEntry()
  if(page==='Admin login'||page==='Admin recovery')return adminEntry()

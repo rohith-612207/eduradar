@@ -102,14 +102,7 @@ form>button.main{justify-self:end}
 .brandrail .logo{color:#f6f2e8;position:absolute;top:5.8%;left:10%;font-size:25px;letter-spacing:-1px;z-index:1}
 .brandrail .logo img{filter:brightness(0) invert(1);width:35px}
 .brandrail .logo:hover{background:none!important;color:#f6f2e8}
-.radarArt{position:absolute;width:121%;aspect-ratio:1;left:-17%;top:60%;transform:translateY(-50%);pointer-events:none}
-.arc,.point{position:absolute;inset:0;border-radius:50%;border:1px solid #82bda864}
-.arc1{inset:9%}.arc2{inset:18%}.arc3{inset:27%}.arc4{inset:36%}
-.sweep{position:absolute;left:50%;top:50%;width:49%;height:1px;transform-origin:0;transform:rotate(-42deg);background:#e0c987}
-.point{inset:48.9%;background:#f5f1de;border:4px solid #164e46;box-shadow:0 0 0 1px #c4e2d7}
-.arc:before{content:'';position:absolute;width:9px;height:9px;border-radius:50%;background:#a3c7b6;left:50%;top:0;transform:translate(-50%,-50%)}
-.arc0{transform:rotate(115deg)}.arc1{transform:rotate(48deg)}.arc2{transform:rotate(-65deg)}.arc3{transform:rotate(154deg)}.arc4{transform:rotate(-120deg)}
-.arc1:before{background:#ebd28d;width:15px;height:15px}
+.radarArt{position:absolute;display:block;width:104%;height:auto;aspect-ratio:1;left:-9%;top:57%;transform:translateY(-50%);pointer-events:none;overflow:visible}
 .authside{display:grid;place-items:center;padding:48px}
 .auth{display:flex;flex-direction:column;gap:24px;width:clamp(398px,31vw,480px)}
 .auth h1{font-size:40px;letter-spacing:-1.6px;margin-top:-14px}
@@ -220,22 +213,15 @@ table td:has(.attendance-check){text-align:center}
 .login-progress{position:fixed;z-index:20;top:24px;right:28px;display:flex;align-items:center;gap:12px;padding:13px 18px;background:var(--paper);color:var(--teal);border:1px solid #9bb8a8;border-radius:8px;box-shadow:0 4px 20px #213b2f18;font-weight:600;text-transform:none}
 .login-spinner{display:inline-block;width:21px;height:21px;border:2px solid #c8dcd1;border-top-color:var(--teal);border-radius:50%;animation:login-spin .75s linear infinite;flex:none}
 @keyframes login-spin{to{transform:rotate(360deg)}}
-.radarArt .arc{transform:none}
-.radarArt .arc:before{display:none}
-.radarArt .sweep{animation:radar-sweep 20s linear infinite}
-@keyframes radar-sweep{from{transform:rotate(-42deg)}to{transform:rotate(318deg)}}
-.planet-track{position:absolute;inset:0;animation:planet-orbit 32s linear infinite;transform:rotate(var(--start));animation-delay:var(--delay)}
-.planet{position:absolute;width:9px;height:9px;top:50%;left:98%;border-radius:50%;background:#a3c7b6;transform:translate(-50%,-50%);animation:planet-inward 18s linear infinite;animation-delay:var(--delay);opacity:0}
-.planet-track-0{--start:10deg;--delay:-2s}
-.planet-track-1{--start:82deg;--delay:-5s}
-.planet-track-2{--start:142deg;--delay:-8s}
-.planet-track-3{--start:215deg;--delay:-11s}
-.planet-track-4{--start:286deg;--delay:-14s}
-.planet-track-5{--start:340deg;--delay:-17s}
-.planet-track-1 .planet,.planet-track-4 .planet{background:#ebd28d;width:12px;height:12px}
-@keyframes planet-orbit{from{transform:rotate(var(--start))}to{transform:rotate(calc(var(--start) + 360deg))}}
-@keyframes planet-inward{0%{left:98%;opacity:0}8%{opacity:1}88%{opacity:1}100%{left:50%;opacity:0}}
-@media(prefers-reduced-motion:reduce){.radarArt .sweep,.planet-track,.planet,.login-spinner{animation:none!important}.planet{opacity:1;left:82%}.planet-track:nth-child(2n) .planet{left:70%}}
+/* Off-centre spiral: new trails and planets share one trajectory and lifecycle. */
+.spiral-rotor{transform-box:view-box;transform-origin:center;animation:spiral-turn 31s linear infinite}
+.spiral-arm{fill:none;stroke:#83b9a5;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.spiral-planet{fill:#b8d9c9}
+.spiral-planet.gold-planet{fill:#e8ce8c}
+.spiral-core{fill:#a1c9b5;opacity:.55}
+.spiral-still{display:none}
+@keyframes spiral-turn{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spiral-rotor{display:none;animation:none!important}.spiral-still{display:block}.login-spinner{animation:none!important}}
 /* Faculty bulk selection and recycle bin. */
 .bin-button{display:flex;align-items:center;gap:9px;color:var(--teal);min-height:42px}
 .faculty-table th:first-child,.faculty-table td:first-child{width:55px;text-align:center}
