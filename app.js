@@ -76,7 +76,7 @@ function notice(message){
 function go(p,id){
  if(p==='Classrooms'&&session?.admin){account.name='Administrator';account.classes=[];adminFilter='';adminAssign=''}
  if(p==='Classrooms')loaded=null
- if(p==='Admin login'||p==='Admin registration'||p==='Admin recovery'||p==='Faculty login'||p==='Recover account'||p==='Faculty registration'||p==='Reset password')authKey++;page=p;if(id!=null)person=id;filter='';query='';loaded=null;focusTopic='';reviewGroup=[];assignmentCount=1;assignmentValues={};pick=[];recoveryCode=''
+ if(p==='Admin login'||p==='Admin recovery'||p==='Faculty login'||p==='Recover account'||p==='Faculty registration'||p==='Reset password')authKey++;page=p;if(id!=null)person=id;filter='';query='';loaded=null;focusTopic='';reviewGroup=[];assignmentCount=1;assignmentValues={};pick=[];recoveryCode=''
  if(p==='Classrooms'){ci=-1;c=null;students=[];student=null;person='';report='Academic progress';activeType='Test';cache=null}
  if(p==='Data management')kind='Roster'
  render();scrollTo(0,0)
@@ -105,7 +105,7 @@ function passwordField(name='password',label='Password'){
  return field(label,box('password',req(name,'',{type:'password',minLength:8,autoComplete:page==='Faculty login'?'current-password':'new-password'}),btn('Show',e=>{let x=e.target.previousElementSibling;x.type=x.type==='text'?'password':'text';e.target.textContent=x.type==='text'?'Hide':'Show'},'link')))
 }
 function loginPage(){
- if(page.startsWith('Admin '))return adminEntry()
+ if(page==='Admin login'||page==='Admin recovery')return adminEntry()
  let login=page==='Faculty login',reset=page==='Reset password'
  const signIn=v=>task(async()=>{
  requireClient()
@@ -392,7 +392,7 @@ async function reloadAdmin(){
  directory=people;allClasses=list
 }
 function adminEntry(){
- const register=page==='Admin registration',recover=page==='Admin recovery'
+ const recover=page==='Admin recovery'
  const submitAdmin=v=>task(async()=>{
  if(!EDU.adminEnabled)return notice("Administrator access is pending activation.")
  requireClient()
@@ -400,12 +400,6 @@ function adminEntry(){
  if(recover){
   await result(client.auth.resetPasswordForEmail(email,{redirectTo:location.protocol==='file:'?'http://localhost:3000':location.origin+location.pathname}))
   go('Admin login');return notice('Check your email for the password reset link.')
- }
- if(register){
-  if(v.password!==v.confirm)throw Error('Passwords do not match.')
-  await result(client.auth.signUp({email,password:v.password}))
-  await client.auth.signOut({scope:'local'})
-  go('Admin login');return notice('Verify your email, then sign in. Only the reserved account has administrator access.')
  }
  const {user}=await result(client.auth.signInWithPassword({email,password:v.password}))
  try{
@@ -421,11 +415,11 @@ function adminEntry(){
  }
  })
  return box('entry',box('brandrail',brand(),box('radarArt',...Array.from({length:5},(_,i)=>box('arc arc'+i)),box('sweep'),box('point'))),
- box('authside',box('auth',sm('ADMINISTRATOR'),title(page),!EDU.adminEnabled&&sm('Administrator access is pending activation.'),register&&sm('Use the reserved email address. Already have a verified account? Sign in instead.'),
+ box('authside',box('auth',sm('ADMINISTRATOR'),title(page),!EDU.adminEnabled&&sm('Administrator access is pending activation.'),
  form(submitAdmin,field('Admin email',req('email','',{type:'email',autoComplete:'email'})),
- !recover&&passwordField('password',register?'Password (8+ characters)':'Password'),register&&passwordField('confirm','Confirm password'),
- EDU.adminEnabled&&!register&&!recover&&link('Forgot password?',()=>go('Admin recovery')),submit(register?'Register admin':recover?'Send recovery link':'Sign in as admin',!client||!EDU.adminEnabled)),
- !register&&!recover?link('Register admin account',()=>go('Admin registration')):link('Back to admin login',()=>go('Admin login')),
+ !recover&&passwordField('password','Password'),
+ EDU.adminEnabled&&!recover&&link('Forgot password?',()=>go('Admin recovery')),submit(recover?'Send recovery link':'Sign in as admin',!client||!EDU.adminEnabled)),
+ recover&&link('Back to admin login',()=>go('Admin login')),
  btn('Back to faculty login',()=>go('Faculty login'),'admin-entry'),!client&&txt('Connection unavailable. Check your internet connection and reload.'))))
 }
 function adminHome(){
