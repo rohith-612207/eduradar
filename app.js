@@ -14,7 +14,7 @@ const h=window.React?.createElement||function(tag,props,...children){
  return el
 }
 const box=(c,...x)=>h('div',{className:c},...x),row=(...x)=>box('row',...x),panel=(title,...x)=>box('panel',h('h2',null,title),...x),b=x=>h('strong',null,x),sm=x=>h('small',null,x),txt=x=>h('p',null,x),
- btn=(label,onClick,c='',disabled=false)=>h('button',{type:'button',onClick,className:c,disabled},label),
+ btn=(label,onClick,c='',disabled=false,attrs={})=>h('button',{type:'button',onClick,className:c,disabled,...attrs},label),
  main=(label,fn,dis)=>btn(label,fn,'main',dis),link=(label,fn)=>btn(label,fn,'link'),
  field=(label,control)=>h('label',null,label,control),input=(name,def='',props={})=>h('input',{name,defaultValue:def,...props}),
  select=(options,value,fn,label)=>h('select',{key:label+value,defaultValue:value,'aria-label':label,onChange:e=>fn(e.target.value)},options.map(x=>h('option',{key:x,value:x},String(x).toUpperCase()))),
@@ -62,7 +62,7 @@ let authKey=0,page='Faculty login',day=localDay(),ci=-1,c,w,students=[],student,
 let catalogue=[],attendancePeriod=0,managerStudents=[],managerPreview=null
  async function loadCatalogue(){const next=[];for(let off=0;;off+=500){const items=await result(client.from('edu_subject_catalog').select('*').order('department').order('year_no').order('subject').range(off,off+499));next.push(...items);if(items.length<500)break}catalogue=next}
  const subjectsFor=(year,dept)=>catalogue.filter(r=>r.year_no===years.indexOf(year)+1&&r.department===dept).map(r=>r.subject)
- const departmentsFor=year=>unique(['CSE','ECE','IT','EEE','AIML','AIDS','MECH','OTHER',...catalogue.filter(r=>r.year_no===years.indexOf(year)+1).map(r=>r.department)])
+ const departmentsFor=year=>unique(catalogue.filter(r=>r.year_no===years.indexOf(year)+1).map(r=>r.department)).sort()
 const years=['1st year','2nd year','3rd year','4th year']
 const colors=['green','gold','red','gray']
 const unique=values=>[...new Set(values)]
@@ -70,8 +70,8 @@ const today=()=>localDay()
 const greeting=()=>{const hour=new Date().getHours();return 'Good '+(hour<12?'morning':hour<17?'afternoon':'evening')+(account?', '+account.name:'')}
 const title=x=>h('h1',null,x)
 const req=(name,v='',p={})=>input(name,v,{required:true,maxLength:120,...p})
-function choice(name,options,value='',action,hint='Select'){
- return h('select',{name,required:true,key:name+value,defaultValue:value,onChange:action},h('option',{value:'',disabled:true},hint),options.map(x=>h('option',{key:x,value:x},String(x).toUpperCase())))
+function choice(name,options,value='',action,hint='Select',disabled=false){
+ return h('select',{name,required:true,disabled,key:name+value,defaultValue:value,onChange:action},h('option',{value:'',disabled:true},hint),options.map(x=>h('option',{key:x,value:x},String(x).toUpperCase())))
 }
 function brand(){return btn([h('img',{src:'radar.svg',width:30,alt:''}),h('strong',{className:'brand-name'},'EduRadar')],()=>go(account?(ci<0?'Classrooms':'Overview'):'Faculty login'),'logo')}
 function notice(message,type='info'){
@@ -162,7 +162,7 @@ async function changeOwnPassword(v){
  if(channel){try{await client.removeChannel(channel)}catch{}channel=null}
  adminFilter=adminAssign='';directory=[];allClasses=[];clearManagerState()
  cache=account=session=c=student=null;students=[];ci=-1;person='';day=today();navigationScope=null
- passwordChangeOpen=accountDetailsOpen=false;go('Faculty login')
+ passwordChangeOpen=accountDetailsOpen=false;go(actor.admin?'Admin login':actor.manager?'Manager login':'Faculty login')
  notice(revoked?'Password changed. Sign in again with your new password.':'Password changed, but revoking all other sessions could not be confirmed. Sign in again and review your account sessions.',revoked?'info':'error')
 }
 
@@ -198,13 +198,14 @@ function go(p,id,fromHistory=false){
 }
 async function task(fn){
  if(busy)return
+ const returnFocus=document.activeElement
  const signingIn=!account&&['Faculty login','Manager login','Admin login'].includes(page)
  busy=true;document.body.classList.add('busy');refreshLocks()
  mount.setAttribute('aria-busy','true')
  if(signingIn){document.body.classList.add('auth-loading');loginProgress.hidden=false}
  else activityProgress.hidden=false
  try{await fn()}catch(e){notice(e.message||'Unable to complete the request. Check your connection.','error')}
- finally{busy=false;document.body.classList.remove('busy','auth-loading');loginProgress.hidden=true;activityProgress.hidden=true;mount.removeAttribute('aria-busy');refreshLocks();if(activeModal&&!document.activeElement?.closest('.modal-card'))mount.querySelector('.modal-card')?.focus({preventScroll:true})}
+ finally{busy=false;document.body.classList.remove('busy','auth-loading');loginProgress.hidden=true;activityProgress.hidden=true;mount.removeAttribute('aria-busy');refreshLocks();if(returnFocus?.isConnected&&!returnFocus.closest?.('[inert]')&&document.activeElement===document.body)returnFocus.focus({preventScroll:true});if(activeModal&&!document.activeElement?.closest('.modal-card'))mount.querySelector('.modal-card')?.focus({preventScroll:true})}
 }
 function save(op,message,destination=page){
  if(!session?.admin&&day!==today()){syncCalendar();return notice('The date changed. Review today’s form before saving.')}
@@ -675,17 +676,22 @@ function managerSearch(label,value,change,shown,total){
 function managerHome(){
  const sel=selectedSection(),refresh=()=>task(async()=>{await Promise.all([managerReload(),loadCatalogue()]);if(selectedSection())await managerOpen(selectedSection());else render()})
  const tab=k=>{if(managerTab===k&&!managerSection)return;managerSection=null;managerTab=k;managerFacultyQuery='';managerStudentEdit=managerFacultyEdit=managerTeaching=null;managerPreview=null;facultySelection.clear();render()}
+ const branches=departmentsFor(managerDraft.year)
  const matchingSections=managerSections.filter(x=>searchMatch(managerSectionQuery,years[x.year_no-1],x.department,x.section,x.archived?'Archived':'Active'))
  return box('setup manager-setup',row(brandedNavigation(),row(btn('Refresh',refresh),accountControls())),head('Manager dashboard',''),
- row(box('manager-tabs',...['Sections','Faculty'].map(k=>btn(k,()=>tab(k),managerTab===k?'active':''))),btn([h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.7,'aria-hidden':true},h('path',{d:'M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7'})),'Recycle bin ('+managerFaculty.filter(f=>f.archived).length+')'],()=>tab('Recycle bin'),'bin-button '+(managerTab==='Recycle bin'?'active':''))),
+ row(h('div',{className:'manager-tabs',role:'group','aria-label':'Manager views'},...['Sections','Faculty'].map(k=>btn(k,()=>tab(k),managerTab===k?'active':'',false,{'aria-pressed':managerTab===k}))),btn([h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.7,'aria-hidden':true},h('path',{d:'M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7'})),'Recycle bin ('+managerFaculty.filter(f=>f.archived).length+')'],()=>tab('Recycle bin'),'bin-button '+(managerTab==='Recycle bin'?'active':''),false,{'aria-pressed':managerTab==='Recycle bin'})),
  managerTab==='Faculty'||managerTab==='Recycle bin'?managerFacultyPage():sel?[row(btn('← All sections',()=>{managerSection=null;managerStudentEdit=null;managerPreview=null;render()})),managerSectionDetails(sel)]:[
  panel('Add section',form(v=>task(async()=>{
+  if(!v.section.trim())throw Error('Enter a section name.')
+  if(!subjectsFor(v.year,v.dept).length)throw Error('Choose a branch with subjects for this year.')
+  const existing=managerSections.find(x=>x.department===v.dept&&x.year_no===years.indexOf(v.year)+1&&x.section===v.section.trim().toUpperCase())
+  if(existing)throw Error(existing.archived?'This section is archived. Open Manage to restore it.':'This section already exists. Open Manage to edit it.')
   await rpc('manager_create_section',{p_dept:v.dept,p_year:years.indexOf(v.year)+1,p_section:v.section,p_start:v.start})
   managerDraft={};await managerReload();const found=managerSections.find(x=>x.department===v.dept&&x.year_no===years.indexOf(v.year)+1&&x.section===v.section.trim().toUpperCase());if(found)await managerOpen(found);notice('Section created.')
  }),box('manager-create',field('Year',choice('year',years,managerDraft.year,e=>{managerDraft.year=e.target.value;managerDraft.dept='';render()})),
- field('Branch',choice('dept',departmentsFor(managerDraft.year),managerDraft.dept,e=>{managerDraft.dept=e.target.value;render()})),
+ field('Branch',choice('dept',branches,managerDraft.dept,e=>{managerDraft.dept=e.target.value;render()},managerDraft.year?(branches.length?'Select branch':'No subjects available'):'Select year first',!branches.length)),
  field('Section',req('section','',{maxLength:25})),field('Week 1 starts',req('start',today(),{type:'date',min:'2000-01-01',max:'2100-01-01'})),
- submit('Add section')))),
+ submit('Add section',!branches.includes(managerDraft.dept))),managerDraft.year&&!branches.length&&sm('No branches have subjects for this year. Check the catalogue and refresh.'))),
  panel('Sections',!managerSections.length&&txt('No classes available'),!!managerSections.length&&managerSearch('Search sections by year, branch or section',managerSectionQuery,q=>{managerSectionQuery=q;render()},matchingSections.length,managerSections.length),table(['Year','Branch','Section','Week 1','Status','Action'],matchingSections.map(x=>[years[x.year_no-1],x.department,x.section,x.starts_on,x.archived?'Archived':'Active',btn('Manage',()=>task(()=>managerOpen(x)),sectionKey(x)===managerSection?'active':'')]))),
  panel('Weekly timetable',txt(managerSections.some(s=>!s.archived)?'Select a registered class to view its timetable.':'No classes available'))
  ])
@@ -736,13 +742,13 @@ function openFacultyTeaching(id){
   await Promise.all([managerReload(),loadCatalogue()])
   if(!managerFaculty.some(f=>f.owner_id===id&&!f.archived))throw Error('This faculty account is no longer active. Refresh the list.')
   managerFacultyEdit=null
-  managerTeaching={faculty:id,section:'',subject:'',assignments:[],saved:''}
+  const draft={faculty:id,section:'',subject:'',assignments:[],saved:''}
   const available=managerSections.filter(s=>!s.archived)
   if(available.length===1){
-   managerTeaching.section=sectionKey(available[0])
-   managerTeaching.assignments=await rpc('manager_assignments',sectionParams(available[0]))
+   draft.section=sectionKey(available[0])
+   draft.assignments=await rpc('manager_assignments',sectionParams(available[0]))
   }
-  render()
+  managerTeaching=draft;render()
  })
 }
 function facultyTeachingDialog(){
@@ -760,7 +766,10 @@ function facultyTeachingDialog(){
   if(!s||!draft.subject||!f)throw Error('Select a class and subject first.')
   if(!await saveManagerTeaching(s,draft.subject,f.owner_id))return
   draft.saved=draft.subject+' assigned to '+f.full_name+'.'
-  draft.subject='';draft.assignments=await rpc('manager_assignments',sectionParams(s));render();notice('Teaching assignment saved.')
+  draft.subject=''
+  try{draft.assignments=await rpc('manager_assignments',sectionParams(s))}
+  catch{close();return notice('Assignment saved. Reopen the class to refresh its assignment list.','error')}
+  render();notice('Teaching assignment saved.')
  })
  const assigned=subject=>draft.assignments.filter(a=>!a.archived&&a.subject.trim().toUpperCase()===subject)
  const label=x=>years[x.year_no-1]+' · '+x.department+' · Section '+x.section
@@ -822,18 +831,19 @@ function managerTimetable(s,subjects,reload){
  function cell(d,p){
   const v=managerGrid.find(x=>x.weekday===d&&x.period_no===p)?.subject||''
   if(s.archived)return v||'—'
-  return h('select',{key:d+'-'+p+'-'+v,'aria-label':weekdays[d-1]+' P'+p,title:v||'No scheduled subject',className:v&&!subjects.includes(v)?'unmatched':'',defaultValue:v,onChange:e=>{
+  return h('select',{key:d+'-'+p,'aria-label':weekdays[d-1]+' P'+p,title:v||'No scheduled subject',className:v&&!subjects.includes(v)?'unmatched':'',value:v,onChange:e=>{
    managerGrid=managerGrid.filter(x=>x.weekday!==d||x.period_no!==p)
    if(e.target.value)managerGrid.push({weekday:d,period_no:p,subject:e.target.value});render()
   }},h('option',{value:''},'—'),v&&!subjects.includes(v)&&h('option',{value:v},'Match: '+v),...subjects.map(x=>h('option',{key:x,value:x},x)))
  }
  return panel('Weekly timetable',
- !s.archived&&row(btn('Download Timetable.xlsx',downloadTimetableTemplate),field('Upload completed timetable',h('input',{type:'file',accept:'.xlsx',onChange:e=>{const file=e.target.files[0];if(file)task(async()=>{managerGrid=parseTimetable(await readFile(file));render()})}}))),
+ !s.archived&&row(btn('Download Timetable.xlsx',downloadTimetableTemplate),field('Upload completed timetable',h('input',{type:'file',accept:'.xlsx',onChange:e=>{const file=e.target.files[0];e.target.value='';if(file)task(async()=>{managerGrid=parseTimetable(await readFile(file));render()})}}))),
  !s.timetable_configured&&sm('No central timetable saved yet. Existing period records are retained.'),
  box('timetable-grid',table(['Day',...gridPeriods.map((p,i)=>box('',b(p),sm(periodTimes[i])))],weekdays.slice(0,6).map((d,i)=>[b(d.slice(0,3)),...gridPeriods.map((_,j)=>cell(i+1,j+1))]))),
  unmatched.length>0&&box('bad','Match these uploaded labels to a catalogue subject or clear them: '+unique(unmatched.map(x=>x.subject)).join(', ')),
  !s.archived&&main('Save timetable',()=>task(async()=>{
-  if(!confirm('Replace this section’s weekly timetable? Existing attendance and academic records will be retained.'))return
+  if(!managerGrid.length&&!confirm('This timetable is empty. Clear all scheduled periods for this section?'))return
+  if(managerGrid.length&&!confirm('Replace this section’s weekly timetable? Existing attendance and academic records will be retained.'))return
   await rpc('manager_save_timetable',{...sectionParams(s),p_revision:s.revision,p_rows:managerGrid});await reload();notice('Timetable saved.')
  }),!!unmatched.length))
 }
@@ -932,7 +942,7 @@ function blockCoveredAction(event){
 for(const type of ['click','submit','change','keydown','pointerdown'])mount.addEventListener(type,blockCoveredAction,true)
 function pressFeedback(event){
  const control=event.target.closest?.('button:not(:disabled), select:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"])')
- if(!control||!motionAllowed()||busy||(event.type==='change'&&control.tagName!=='SELECT'))return
+ if(!control||control.classList.contains('mobile-shade')||!motionAllowed()||busy||(event.type==='change'&&control.tagName!=='SELECT'))return
  animateOnce(control,[{scale:'0.975'},{scale:'1.018',offset:.52},{scale:'0.996',offset:.8},{scale:'1'}],{duration:230,easing:'cubic-bezier(.2,.75,.3,1)'})
 }
 mount.addEventListener('click',pressFeedback,true)

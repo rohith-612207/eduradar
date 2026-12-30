@@ -346,3 +346,22 @@ body.layer-locked{overflow:hidden}
 html{scrollbar-gutter:stable}
 .modal-card .row>button{white-space:normal}
 .modal-card .modal-close{white-space:nowrap}
+
+/* Manager navigation: distinguish selection from hover at every width. */
+.manager-tabs{gap:6px;padding:5px;border:1px solid #9ab5ab;border-radius:12px;background:#e3ede8}
+.manager-tabs button,.manager-setup .bin-button{min-height:44px;border:1px solid #8aa89d;color:#164e46;background:#fff;font-weight:700}
+.manager-tabs button{min-width:116px;padding:10px 22px;border-radius:8px}
+.manager-tabs button:hover,.manager-setup .bin-button:hover{background:#cce4d9!important;border-color:#357565}
+.manager-tabs button.active,.manager-setup .bin-button.active,.shell .nav.active{background:#10483f!important;color:#fff;border-color:#10483f;box-shadow:0 2px 4px #103f3926}
+.manager-tabs button.active:hover,.manager-setup .bin-button.active:hover,.shell .nav.active:hover{background:#0b3932!important;color:white}
+.manager-tabs button:focus-visible,.manager-setup .bin-button:focus-visible,.shell .nav:focus-visible{outline:3px solid #245c9d;outline-offset:2px}
+.faculty-table td,.modal-card small,.manager-setup td{overflow-wrap:anywhere}
+.faculty-table td button,.manager-setup .manager-form-row button{white-space:normal;height:auto;min-height:44px}
+.modal-card form,.modal-card label{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){
+ .manager-tabs{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .manager-tabs button{min-width:0;padding:10px 6px}
+ .manager-setup .bin-button{margin-left:auto}
+ .modal-card input,.modal-card select,.auth input{font-size:16px}
+}
+@media(forced-colors:active){.manager-tabs .active,.bin-button.active,.nav.active{outline:2px solid Highlight;text-decoration:underline}}
