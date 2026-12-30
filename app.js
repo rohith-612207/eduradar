@@ -23,7 +23,7 @@ const box=(c,...x)=>h('div',{className:c},...x),row=(...x)=>box('row',...x),pane
  fmt=n=>n==null?'No record':round(n),pct=n=>n==null?'No record':fmt(n)+'%',avg=(s,k)=>{const a=s.map(x=>x[k]).filter(Number.isFinite);return a.length?Math.round(a.reduce((p,v)=>p+v,0)*10/a.length)/10:null},
  metric=(label,value,info='',color='')=>box('metric '+color,sm(label),h('big',null,value),sm(info)),strip=(...items)=>box('strip',...items),
  chip=(x,color='')=>h('span',{className:'chip '+color},x),initials=s=>s.name.split(' ').map(x=>x[0]).join(''),
- table=(head,rows)=>rows.length?h('table',null,h('thead',null,h('tr',null,head.map((x,i)=>h('th',{key:i},x)))),h('tbody',null,rows.map((r,i)=>h('tr',{key:i},r.map((v,j)=>h('td',{key:j,'data-label':typeof head[j]==='string'?head[j]:''},v)))))):txt('No matching records for this selection.'),
+ table=(head,rows)=>rows.length?h('div',{className:'table-scroll',tabIndex:0,role:'region','aria-label':'Data table: '+head.filter(x=>typeof x==='string').slice(0,3).join(', ')},h('table',{style:{minWidth:Math.max(350,head.length*94)+'px'}},h('thead',null,h('tr',null,head.map((x,i)=>h('th',{key:i,scope:'col'},x)))),h('tbody',null,rows.map((r,i)=>h('tr',{key:i},r.map((v,j)=>h('td',{key:j,'data-label':typeof head[j]==='string'?head[j]:''},v))))))):txt('No matching records for this selection.'),
  head=(label,desc,...actions)=>box('heading',box('',h('h1',null,label),sm(desc)),row(...actions))
 const pageIcons={'Overview':0,'Classroom radar':1,'Students':2,'Learning gaps':3,'Attendance':4,'Assessments':5,'Alerts':6,'Interventions':7,'Data management':10,'Settings':11}
 const menuGroups=[['Classroom radar','Alerts','Interventions'],['Overview','Students','Learning gaps','Attendance','Assessments','Data management','Settings']]
@@ -73,8 +73,8 @@ function choice(name,options,value='',action,hint='Select'){
  return h('select',{name,required:true,key:name+value,defaultValue:value,onChange:action},h('option',{value:'',disabled:true},hint),options.map(x=>h('option',{key:x,value:x},String(x).toUpperCase())))
 }
 function brand(){return btn([h('img',{src:'radar.svg',width:30,alt:''}),h('strong',{className:'brand-name'},'EduRadar')],()=>go(account?(ci<0?'Classrooms':'Overview'):'Faculty login'),'logo')}
-function notice(message){
- clearTimeout(timer);const el=document.getElementById('message');el.textContent=message;el.hidden=false
+function notice(message,type='info'){
+ clearTimeout(timer);const el=document.getElementById('message');el.textContent=message;el.dataset.kind=type;el.setAttribute('role',type==='error'?'alert':'status');el.hidden=false
  timer=setTimeout(()=>el.hidden=true,6500)
 }
 // Page history stays in memory and is isolated by account and classroom.
@@ -103,7 +103,7 @@ function navigationButtons(){
  return h('nav',{className:'history-nav','aria-label':'Page history'},arrow('Go back',-1,!backPages.length),arrow('Go forward',1,!forwardPages.length))
 }
 const brandedNavigation=()=>box('branded-navigation',navigationButtons(),brand())
-let accountDetailsOpen=false
+let accountDetailsOpen=false,mobileMenuOpen=false
 function accountControls(){
  const role=session.admin?'Administrator':session.manager?'Manager':'Faculty'
  const name=account.name
@@ -116,7 +116,8 @@ function accountControls(){
   h('button',{type:'button',className:'top-logout-button',onClick:()=>{if(confirm('Sign out of EduRadar?'))logout()}},h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:'M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7'})),'Sign out'))
 }
 function go(p,id,fromHistory=false){
- accountDetailsOpen=false
+ const fromMobile=mobileMenuOpen
+ accountDetailsOpen=false;mobileMenuOpen=false
  if(['Reports','Evaluation','Term summary','Add classroom','Timetable'].includes(p))p=account?(ci>=0?'Overview':'Classrooms'):'Faculty login'
  if(!fromHistory){
   const sameScope=syncNavigationScope()
@@ -131,15 +132,17 @@ function go(p,id,fromHistory=false){
  if(p==='Manager login'||p==='Manager recovery'||p==='Admin login'||p==='Admin recovery'||p==='Faculty login'||p==='Recover account'||p==='Faculty registration'||p==='Reset password')authKey++;page=p;if(id!=null)person=id;filter='';query='';loaded=null;focusTopic='';reviewGroup=[];assignmentValues={};pick=[];recoveryCode=''
  if(p==='Classrooms'){ci=-1;c=null;students=[];student=null;person='';activeType='Test';cache=null}
  if(p==='Data management')kind=session?.admin?'Roster':'Test'
- if(!fromHistory){render();scrollTo(0,0)}
+ if(!fromHistory){render();scrollTo(0,0);if(fromMobile)document.querySelector('#main-content')?.focus({preventScroll:true})}
 }
 async function task(fn){
  if(busy)return
  const signingIn=!account&&['Faculty login','Manager login','Admin login'].includes(page)
  busy=true;document.body.classList.add('busy');mount.inert=true
- if(signingIn){document.body.classList.add('auth-loading');loginProgress.hidden=false;mount.setAttribute('aria-busy','true')}
- try{await fn()}catch(e){notice(e.message||'Unable to complete the request. Check your connection.')}
- finally{mount.inert=false;busy=false;document.body.classList.remove('busy','auth-loading');loginProgress.hidden=true;mount.removeAttribute('aria-busy')}
+ mount.setAttribute('aria-busy','true')
+ if(signingIn){document.body.classList.add('auth-loading');loginProgress.hidden=false}
+ else activityProgress.hidden=false
+ try{await fn()}catch(e){notice(e.message||'Unable to complete the request. Check your connection.','error')}
+ finally{mount.inert=false;busy=false;document.body.classList.remove('busy','auth-loading');loginProgress.hidden=true;activityProgress.hidden=true;mount.removeAttribute('aria-busy')}
 }
 function save(op,message,destination=page){
  if(!session?.admin&&day!==today()){syncCalendar();return notice('The date changed. Review today’s form before saving.')}
@@ -350,8 +353,10 @@ function attendancePage(){
  const periods=unique([...(c.timetable||[]).filter(r=>r.weekday===weekday).map(r=>r.period_no),...c.records.filter(r=>r.kind==='Attendance'&&r.date===day&&r.period>0).map(r=>r.period)]).sort((a,b)=>a-b)
  if(!periods.includes(attendancePeriod))attendancePeriod=periods[0]||0
  const existing=c.records.filter(r=>r.kind==='Attendance'&&r.date===day&&r.period===attendancePeriod)
- const setAll=(e,present)=>{const form=e.target.closest('form');for(const el of form.querySelectorAll('[data-attend]'))el.checked=e.target.checked&&el.dataset.attend===(present?'P':'A');for(const el of form.querySelectorAll('[data-master]'))if(el!==e.target)el.checked=false}
- function change(e){if(e.target.checked)for(const el of e.target.closest('tr').querySelectorAll('[data-attend]'))if(el!==e.target)el.checked=false;for(const el of e.target.closest('form').querySelectorAll('[data-master]'))el.checked=false}
+ const countText=(present,absent)=>present+' present · '+absent+' absent · '+Math.max(0,students.length-present-absent)+' unmarked'
+ function updateCount(form){const status=form.querySelector('[data-attendance-count]');if(status)status.textContent=countText(form.querySelectorAll('[data-attend="P"]:checked').length,form.querySelectorAll('[data-attend="A"]:checked').length)}
+ const setAll=(e,present)=>{const form=e.target.closest('form');for(const el of form.querySelectorAll('[data-attend]'))el.checked=e.target.checked&&el.dataset.attend===(present?'P':'A');for(const el of form.querySelectorAll('[data-master]'))if(el!==e.target)el.checked=false;updateCount(form)}
+ function change(e){if(e.target.checked)for(const el of e.target.closest('tr').querySelectorAll('[data-attend]'))if(el!==e.target)el.checked=false;for(const el of e.target.closest('form').querySelectorAll('[data-master]'))el.checked=false;updateCount(e.target.closest('form'))}
  function submitAttendance(v){
  const rows=students.flatMap((a,i)=>v['p'+i]?[{id:a.id,value:1}]:v['a'+i]?[{id:a.id,value:0}]:[])
  if(rows.length!==students.length)return notice('Mark every student present or absent.')
@@ -362,6 +367,7 @@ function attendancePage(){
  panel('Scheduled periods',row(b(day),h('nav',{className:'period-options','aria-label':'Scheduled periods'},...periods.map(p=>btn(['P'+p,sm(periodTimes[p-1]||'Recorded period')],()=>{attendancePeriod=p;render()},'period-option '+(p===attendancePeriod?'active':'')))))),
  !periods.length?txt('No periods scheduled for this date.'):!students.length?empty():box('panel',h('form',{key:day+'-'+attendancePeriod+'-'+session.version,onSubmit:e=>{e.preventDefault();submitAttendance(Object.fromEntries(new FormData(e.currentTarget)))}},
  row(field('All present',h('input',{type:'checkbox','data-master':'P',className:'attendance-check',onChange:e=>setAll(e,true)})),field('All absent',h('input',{type:'checkbox','data-master':'A',className:'attendance-check',onChange:e=>setAll(e,false)}))),
+ h('p',{className:'attendance-count','data-attendance-count':true,'aria-live':'polite'},countText(students.filter(a=>existing.some(r=>r.id===a.id&&r.value===1)).length,students.filter(a=>existing.some(r=>r.id===a.id&&r.value===0)).length)),
  table(['Roll number','Student','Present','Absent'],students.map((a,i)=>[a.id,a.name,control(a,i,true),control(a,i,false)])),submit('Save attendance')))]
 }
 function records(){
@@ -448,11 +454,20 @@ function screens(){
  default:return head('Page unavailable','',btn('Overview',()=>go('Overview')))
  }
 }
+function setMobileMenu(open){
+ mobileMenuOpen=open;render()
+ const target=open?'.mobile-close':'.mobile-menu'
+ document.querySelector(target)?.focus({preventScroll:true})
+}
 function shell(){
- const nav=p=>btn([icon(pageIcons[p]),p==='Students'?'Students list':p],()=>go(p),'nav '+(p===page||(p==='Students'&&page==='Student profile')?'active':''))
- return box('shell',h('aside',null,brand(),btn([b(c.subject),sm(years[c.year-1]+' · '+c.dept+' · '+c.section)],()=>go('Classrooms'),'classselect'),
- box('sidebar-navigation',...menuGroups.map(group=>box('nav-group',...group.map(nav))))),
- box('content',h('header',null,navigationButtons(),chip(day<c.start?'Not started':'Week '+w,'green'),h('time',{className:'calendar-today',dateTime:today()},calendarLabel()),btn('Refresh',()=>task(async()=>{await loadClass(ci);go('Overview')})),accountControls()),h('main',{key:[ci,page,page==='Student profile'?person:'',day,activeType,focusTopic,session.version].join('|')},screens())))
+ const nav=p=>{
+  const current=p===page||(p==='Students'&&page==='Student profile')
+  return h('button',{type:'button',onClick:()=>go(p),className:'nav '+(current?'active':''),'aria-current':current?'page':undefined},icon(pageIcons[p]),p==='Students'?'Students list':p)
+ }
+ return box('shell',h('aside',{id:'class-navigation',className:mobileMenuOpen?'sidebar-open':''},brand(),btn('Close menu',()=>setMobileMenu(false),'mobile-close'),btn([b(c.subject),sm(years[c.year-1]+' · '+c.dept+' · '+c.section)],()=>go('Classrooms'),'classselect'),
+ h('nav',{className:'sidebar-navigation','aria-label':'Classroom navigation'},...menuGroups.map(group=>box('nav-group',...group.map(nav))))),
+ mobileMenuOpen&&h('button',{type:'button',className:'mobile-shade','aria-label':'Close menu',tabIndex:-1,onClick:()=>setMobileMenu(false)}),
+ box('content',h('header',null,h('button',{type:'button',className:'mobile-menu','aria-expanded':mobileMenuOpen,'aria-controls':'class-navigation',onClick:()=>setMobileMenu(!mobileMenuOpen)},'☰ Menu'),navigationButtons(),chip(day<c.start?'Not started':'Week '+w,'green'),h('time',{className:'calendar-today',dateTime:today()},calendarLabel()),btn('Refresh',()=>task(async()=>{await loadClass(ci);go('Overview')})),accountControls()),h('main',{id:'main-content',tabIndex:-1,key:[ci,page,page==='Student profile'?person:'',day,activeType,focusTopic,session.version].join('|')},screens())))
 }
 let cache=null
 function useServerSnapshot(){
@@ -481,13 +496,13 @@ const motionAllowed=()=>!window.matchMedia?.('(prefers-reduced-motion: reduce)')
 function render(){
  syncNavigationScope();series=[];document.title=page+' | EduRadar'
  if(ci>=0){c=account.classes[ci];w=weekOf(c,day);students=snapshot(c,day).sort(rollOrder);useServerSnapshot();student=students.find(a=>a.id===person);if(page==='Student profile'&&!student)page='Students'}
- const tree=h('div',{key:authKey},page==='Faculty registration'?register():!account?loginPage():ci<0?classroomPage():shell())
+ const tree=h('div',{key:authKey},account&&ci>=0&&h('a',{href:'#main-content',className:'skip-link'},'Skip to main content'),page==='Faculty registration'?register():!account?loginPage():ci<0?classroomPage():shell())
  if(root)ReactDOM.flushSync(()=>root.render(tree));else mount.replaceChildren(tree)
  paint()
  const view=JSON.stringify([page,ci,page==='Student profile'?person:null,session?.manager?managerTab:null,session?.manager?managerSection:null])
- if(renderedView!==null&&view!==renderedView&&motionAllowed()){
+ if(renderedView!==null&&view!==renderedView){
   // Keep the sidebar and the SVG spiral stable; only the incoming page content fades.
-  mount.querySelector('.auth, .content main, .setup')?.animate?.(
+  if(motionAllowed())mount.querySelector('.auth, .content main, .setup')?.animate?.(
    [{opacity:.58},{opacity:1}],{duration:210,easing:'ease-out'})
  }
  renderedView=view
@@ -510,14 +525,14 @@ function managerEntry(){
  const {user}=await result(client.auth.signInWithPassword({email,password:v.password}))
  try{
  if(!await rpc('claim_manager',{}))throw Error('Manager access is unavailable for this account.')
- await loadCatalogue();session={uid:user.id,email:user.email,manager:true,version:1};account={name:'Manager',classes:[]};clearManagerState();await managerReload();go('Classrooms')
+ clearManagerState();await Promise.all([loadCatalogue(),managerReload()]);session={uid:user.id,email:user.email,manager:true,version:1};account={name:'Manager',classes:[]};go('Classrooms')
  }catch(e){await client.auth.signOut({scope:'local'});throw e}
  })
  return box('entry',loginBrandRail(),
  box('authside',loginStars(true),radarArt(true),box('auth',sm('MANAGER'),title(page),form(sign,field('Manager email',req('email','',{type:'email',autoComplete:'email'})),!recover&&passwordField(),submit(recover?'Send recovery link':'Sign in as manager',!client),!recover&&box('auth-links',link('Forgot password?',()=>go('Manager recovery')))),recover&&link('Back to manager login',()=>go('Manager login')),btn('Back to faculty login',()=>go('Faculty login'),'admin-entry'))))
 }
-let managerSections=[],managerFaculty=[],managerAssignments=[],managerSection=null,managerTab='Sections',managerGrid=[],managerDraft={},managerStudentEdit=null,managerFacultyEdit=null,facultySelection=new Set()
-function clearManagerState(){managerSections=[];managerFaculty=[];managerAssignments=[];managerStudents=[];managerGrid=[];managerPreview=null;managerSection=null;managerDraft={};managerStudentEdit=managerFacultyEdit=null;managerTab='Sections';facultySelection.clear()}
+let managerSections=[],managerFaculty=[],managerAssignments=[],managerSection=null,managerTab='Sections',managerGrid=[],managerDraft={},managerStudentEdit=null,managerFacultyEdit=null,facultySelection=new Set(),managerSectionQuery='',managerFacultyQuery='',managerStudentQuery=''
+function clearManagerState(){managerSections=[];managerFaculty=[];managerAssignments=[];managerStudents=[];managerGrid=[];managerPreview=null;managerSection=null;managerDraft={};managerStudentEdit=managerFacultyEdit=null;managerTab='Sections';facultySelection.clear();managerSectionQuery=managerFacultyQuery=managerStudentQuery=''}
 const sectionKey=s=>[s.department,s.year_no,s.section].join('|')
 const selectedSection=()=>managerSections.find(s=>sectionKey(s)===managerSection)
 const sectionParams=s=>({p_dept:s.department,p_year:s.year_no,p_section:s.section})
@@ -526,15 +541,21 @@ async function managerReload(){
  if(managerSection&&!selectedSection())managerSection=null
 }
 async function managerOpen(s){
+ if(managerSection!==sectionKey(s))managerStudentQuery=''
  managerSection=sectionKey(s);managerPreview=null;managerStudentEdit=null
  const params=sectionParams(s)
  ;[managerStudents,managerAssignments,managerGrid]=await Promise.all([rpc('manager_roster',params),rpc('manager_assignments',params),rpc('manager_timetable',params)])
  managerStudents.sort(rollOrder);render()
 }
 const managerName=id=>managerFaculty.find(f=>f.owner_id===id)?.full_name||'Faculty unavailable'
+const searchMatch=(q,...fields)=>lower(q).split(/\s+/).filter(Boolean).every(word=>lower(fields.join(' ')).includes(word))
+function managerSearch(label,value,change,shown,total){
+ return box('manager-search',h('input',{type:'search',value,placeholder:label,'aria-label':label,onChange:e=>change(e.target.value)}),h('small',{'aria-live':'polite'},shown+' of '+total+' records'),value&&link('Clear',()=>change('')))
+}
 function managerHome(){
  const sel=selectedSection(),refresh=()=>task(async()=>{await managerReload();if(selectedSection())await managerOpen(selectedSection());else render()})
- const tab=k=>{managerTab=k;managerStudentEdit=managerFacultyEdit=null;managerPreview=null;facultySelection.clear();render()}
+ const tab=k=>{managerTab=k;managerFacultyQuery='';managerStudentEdit=managerFacultyEdit=null;managerPreview=null;facultySelection.clear();render()}
+ const matchingSections=managerSections.filter(x=>searchMatch(managerSectionQuery,years[x.year_no-1],x.department,x.section,x.archived?'Archived':'Active'))
  return box('setup manager-setup',row(brandedNavigation(),row(btn('Refresh',refresh),accountControls())),head('Manager dashboard',''),
  row(box('manager-tabs',...['Sections','Faculty'].map(k=>btn(k,()=>tab(k),managerTab===k?'active':''))),btn([h('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:1.7,'aria-hidden':true},h('path',{d:'M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7'})),'Recycle bin ('+managerFaculty.filter(f=>f.archived).length+')'],()=>tab('Recycle bin'),'bin-button '+(managerTab==='Recycle bin'?'active':''))),
  managerTab==='Faculty'||managerTab==='Recycle bin'?managerFacultyPage():[
@@ -545,12 +566,12 @@ function managerHome(){
  field('Branch',choice('dept',departmentsFor(managerDraft.year),managerDraft.dept,e=>{managerDraft.dept=e.target.value;render()})),
  field('Section',req('section','',{maxLength:25})),field('Week 1 starts',req('start',today(),{type:'date',min:'2000-01-01',max:'2100-01-01'})),
  submit('Add section')))),
- panel('Sections',!managerSections.length&&txt('No classes available'),table(['Year','Branch','Section','Week 1','Status','Action'],managerSections.map(x=>[years[x.year_no-1],x.department,x.section,x.starts_on,x.archived?'Archived':'Active',btn('Manage',()=>task(()=>managerOpen(x)),sectionKey(x)===managerSection?'active':'')]))),
+ panel('Sections',!managerSections.length&&txt('No classes available'),!!managerSections.length&&managerSearch('Search sections by year, branch or section',managerSectionQuery,q=>{managerSectionQuery=q;render()},matchingSections.length,managerSections.length),table(['Year','Branch','Section','Week 1','Status','Action'],matchingSections.map(x=>[years[x.year_no-1],x.department,x.section,x.starts_on,x.archived?'Archived':'Active',btn('Manage',()=>task(()=>managerOpen(x)),sectionKey(x)===managerSection?'active':'')]))),
  sel?managerSectionDetails(sel):panel('Weekly timetable',txt(managerSections.some(s=>!s.archived)?'Select a registered class to view its timetable.':'No classes available'))
  ])
 }
 function managerFacultyPage(){
- const bin=managerTab==='Recycle bin',rows=managerFaculty.filter(f=>f.archived===bin),editing=!bin&&rows.find(f=>f.owner_id===managerFacultyEdit)
+ const bin=managerTab==='Recycle bin',available=managerFaculty.filter(f=>f.archived===bin),rows=available.filter(f=>searchMatch(managerFacultyQuery,f.full_name,f.email)),editing=!bin&&available.find(f=>f.owner_id===managerFacultyEdit)
  const selected=rows.filter(f=>facultySelection.has(f.owner_id)).map(f=>f.owner_id)
  const toggle=(id,checked)=>{if(checked)facultySelection.add(id);else facultySelection.delete(id);render()}
  const reload=async()=>{facultySelection.clear();managerFacultyEdit=null;await managerReload();if(selectedSection())await managerOpen(selectedSection());else render()}
@@ -569,8 +590,9 @@ function managerFacultyPage(){
  const check=(checked,label,change)=>h('input',{type:'checkbox',className:'faculty-check',checked,'aria-label':label,onChange:e=>change(e.target.checked)})
  return [panel(bin?'Faculty recycle bin':'Registered faculty',
  bin&&sm('Archived faculty are unable to access their classrooms. Restore them or permanently remove their account and associated records.'),
+ !!available.length&&managerSearch('Search faculty by name or email',managerFacultyQuery,q=>{managerFacultyQuery=q;facultySelection.clear();render()},rows.length,available.length),
  rows.length?row(sm(selected.length+' selected'),row(bin?btn('Restore selected',()=>batch(selected,'restore'),'',!selected.length):btn('Move selected to bin',()=>batch(selected,'archive'),'',!selected.length),bin&&btn('Delete selected permanently',()=>batch(selected,'purge'),'danger-button',!selected.length))):null,
- rows.length?h('div',{className:'faculty-table'},table([check(rows.length>0&&selected.length===rows.length,'Select all faculty',checked=>{facultySelection.clear();if(checked)rows.forEach(f=>facultySelection.add(f.owner_id));render()}),'Name','Email','Actions'],rows.map(f=>[check(facultySelection.has(f.owner_id),'Select '+f.full_name,checked=>toggle(f.owner_id,checked)),f.full_name,f.email,bin?row(link('Restore',()=>batch([f.owner_id],'restore')),btn('Delete permanently',()=>batch([f.owner_id],'purge'),'danger-button')):row(link('Edit',()=>{managerFacultyEdit=f.owner_id;render()}),link('Move to bin',()=>batch([f.owner_id],'archive')))]))):txt(bin?'Recycle bin is empty.':'No registered faculty available.')),
+ rows.length?h('div',{className:'faculty-table'},table([check(rows.length>0&&selected.length===rows.length,'Select all faculty',checked=>{facultySelection.clear();if(checked)rows.forEach(f=>facultySelection.add(f.owner_id));render()}),'Name','Email','Actions'],rows.map(f=>[check(facultySelection.has(f.owner_id),'Select '+f.full_name,checked=>toggle(f.owner_id,checked)),f.full_name,f.email,bin?row(link('Restore',()=>batch([f.owner_id],'restore')),btn('Delete permanently',()=>batch([f.owner_id],'purge'),'danger-button')):row(link('Edit',()=>{managerFacultyEdit=f.owner_id;render()}),link('Move to bin',()=>batch([f.owner_id],'archive')))]))):txt(available.length?'No matching faculty.':bin?'Recycle bin is empty.':'No registered faculty available.')),
  editing&&panel('Edit faculty',form(v=>task(async()=>{await rpc('manager_faculty_change',{p_faculty:editing.owner_id,p_name:v.name,p_archived:false});await reload();notice('Faculty updated.')}),field('Full name',req('name',editing.full_name)),row(btn('Cancel',()=>{managerFacultyEdit=null;render()}),submit('Save faculty'))))]
 }
 function managerSectionDetails(s){
@@ -590,7 +612,7 @@ function managerSectionDetails(s){
   if(archived&&!student.archived&&!confirm('Archive '+student.roll_number+'? Academic records will be retained.'))return
   await rpc('manager_student_change',{...params,p_roll:student.roll_number,p_name:name,p_archived:archived,p_new_roll:newRoll});await reload();notice(archived?'Student archived.':'Student saved.')
  })
- const studentEditing=managerStudents.find(a=>a.roll_number===managerStudentEdit)
+ const studentEditing=managerStudents.find(a=>a.roll_number===managerStudentEdit),matchingStudents=managerStudents.filter(a=>searchMatch(managerStudentQuery,a.roll_number,a.student_name,a.archived?'Archived':'Active'))
  const assign=(subject,faculty)=>task(async()=>{
   const prior=managerAssignments.find(a=>!a.archived&&a.subject.toUpperCase()===subject&&a.owner_id!==faculty)
   if(prior&&!confirm('Replace '+managerName(prior.owner_id)+' for '+subject+'? Their existing records will be archived, not transferred.'))return
@@ -608,7 +630,8 @@ function managerSectionDetails(s){
  !s.archived&&row(row(btn('Excel template',()=>exportExcel('Roster',[layouts.Roster])),btn('CSV template',()=>download('Roster',[layouts.Roster]))),field('Upload student data',h('input',{type:'file',accept:'.xlsx,.csv',onChange:e=>{const file=e.target.files[0];if(file)task(async()=>{managerPreview=validate(await readFile(file),{students:[],records:[],start:today()},today(),'Roster');render()})}}))),
  managerPreview&&box('manager-preview',h('h2',null,'Review roster'),...managerPreview.errors.map(t=>box('bad',t)),table(['Roll number','Student'],managerPreview.rows.map(r=>[r.id,r.name])),row(btn('Cancel',()=>{managerPreview=null;render()}),main('Save roster',()=>importRows(managerPreview.rows),!!managerPreview.errors.length))),
  studentEditing&&form(v=>changeStudent(studentEditing,v.name,studentEditing.archived,v.roll),box('manager-form-row',field('Roll number',req('roll',studentEditing.roll_number,{maxLength:50})),field('Student name',req('name',studentEditing.student_name)),row(btn('Cancel',()=>{managerStudentEdit=null;render()}),submit('Save student')))),
- table(['Roll number','Student','Status','Actions'],managerStudents.map(a=>[a.roll_number,a.student_name,a.archived?'Archived':'Active',!s.archived&&row(link('Edit',()=>{managerStudentEdit=a.roll_number;render()}),link(a.archived?'Restore':'Archive',()=>changeStudent(a,a.student_name,!a.archived)))]))),
+ !!managerStudents.length&&managerSearch('Search students by roll number or name',managerStudentQuery,q=>{managerStudentQuery=q;render()},matchingStudents.length,managerStudents.length),
+ table(['Roll number','Student','Status','Actions'],matchingStudents.map(a=>[a.roll_number,a.student_name,a.archived?'Archived':'Active',!s.archived&&row(link('Edit',()=>{managerStudentEdit=a.roll_number;render()}),link(a.archived?'Restore':'Archive',()=>changeStudent(a,a.student_name,!a.archived)))]))),
  managerTimetable(s,subjects,reload))
 }
 function managerTimetable(s,subjects,reload){
@@ -696,6 +719,18 @@ const progressSpin=document.createElement('span');progressSpin.className='login-
 const progressCard=document.createElement('div');progressCard.className='login-progress-card'
 progressCard.append(progressSpin,document.createTextNode('Signing in…'))
 loginProgress.append(progressCard);document.body.append(loginProgress)
+const activityProgress=document.createElement('div');activityProgress.className='activity-progress';activityProgress.hidden=true;activityProgress.setAttribute('role','status')
+const activitySpin=document.createElement('span');activitySpin.className='login-spinner';activitySpin.setAttribute('aria-hidden','true')
+activityProgress.append(activitySpin,document.createTextNode('Working…'));document.body.append(activityProgress)
+document.addEventListener('keydown',e=>{
+ if(!mobileMenuOpen||busy||!window.matchMedia?.('(max-width: 1099px)').matches)return
+ if(e.key==='Escape'){e.preventDefault();setMobileMenu(false)}
+ if(e.key==='Tab'){
+  const controls=[...document.querySelectorAll('#class-navigation button:not(:disabled)')]
+  if(!controls.length)return
+  if(!controls.includes(document.activeElement)||(e.shiftKey&&document.activeElement===controls[0])||(!e.shiftKey&&document.activeElement===controls.at(-1))){e.preventDefault();controls[e.shiftKey?controls.length-1:0].focus()}
+ }
+})
 // The click response runs without delaying the action or intercepting navigation.
 function pressFeedback(event){
  const control=event.target.closest?.('button:not(:disabled), select:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"])')
