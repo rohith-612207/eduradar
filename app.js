@@ -117,7 +117,7 @@ function loginPage(){
  return box('entry',box('brandrail',brand(),box('radarArt',...Array.from({length:5},(_,i)=>box('arc arc'+i)),box('sweep'),box('point'))),
  box('authside',box('auth',sm('FACULTY PORTAL'),title(login?greeting():page),
  form(signIn,!reset&&emailField(),(login||reset)&&passwordField('password',login?'Password':'New password (8+ characters)'),login&&link('Forgot password?',()=>go('Recover account')),submit(login?'Sign in':reset?'Update password':'Send recovery link',!client)),
- login?row('New faculty member?',link('Register as faculty',()=>go('Faculty registration'))):link('Back to login',()=>go('Faculty login')),
+ login?link('Register as faculty',()=>go('Faculty registration')):link('Back to login',()=>go('Faculty login')),
  login&&btn('Admin login',()=>go('Admin login'),'admin-entry'),
  !client&&txt('Connection library unavailable. Check your internet connection and reload.'))))
 }
