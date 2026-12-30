@@ -159,12 +159,12 @@ const emailField=()=>field('Faculty email',req('email','',{type:'email',autoComp
 function passwordField(name='password',label='Password'){
  return field(label,box('password',req(name,'',{type:'password',minLength:8,autoComplete:page==='Faculty login'?'current-password':'new-password'}),btn('Show',e=>{let x=e.target.previousElementSibling;x.type=x.type==='text'?'password':'text';e.target.textContent=x.type==='text'?'Hide':'Show'},'link')))
 }
-function radarArt(){
+function radarArt(mirror=false){
  // Every arm begins at the same core and extends beyond the panel's clipping boundary.
  // The moving dots follow the identical geometry in reverse, from outside to the core.
  const points=Array.from({length:121},(_,i)=>{
   const t=i/120,r=760*t,theta=1.86*Math.pow(1-t,.82)
-  return [+(r*Math.cos(theta)).toFixed(2),+(r*Math.sin(theta)).toFixed(2)]
+  return [+(r*Math.cos(theta)).toFixed(2),+(r*Math.sin(theta)*(mirror?-1:1)).toFixed(2)]
  })
  const path=ps=>ps.map(([x,y],i)=>(i?'L':'M')+x+' '+y).join(' ')
  const curve=path(points),inward=path([...points].reverse()),duration='18s'
@@ -185,16 +185,22 @@ function radarArt(){
  const still=angles.map((angle,i)=>h('g',{key:i,transform:'rotate('+angle+')'},
   h('path',{className:'spiral-arm',d:curve}),
   h('circle',{className:i===1||i===5?'spiral-planet gold-planet':'spiral-planet',cx:points[30+i*3][0],cy:points[30+i*3][1],r:i===1||i===5?6.2:4.8})))
- return h('svg',{className:'radarArt','aria-hidden':true,viewBox:'-425 -510 900 900',preserveAspectRatio:'xMidYMid slice',focusable:false},
-  h('g',{className:'spiral-rotor'},h('animateTransform',{attributeName:'transform',type:'rotate',from:'0 0 0',to:'360 0 0',dur:'40s',repeatCount:'indefinite'}),moving),h('g',{className:'spiral-still'},still),
+ return h('svg',{className:'radarArt','aria-hidden':true,viewBox:mirror?'-522 -515 900 900':'-378 -385 900 900',preserveAspectRatio:'xMidYMid slice',focusable:false},
+  h('g',{className:'spiral-rotor'},h('animateTransform',{attributeName:'transform',type:'rotate',from:'0 0 0',to:mirror?'-360 0 0':'360 0 0',dur:'40s',repeatCount:'indefinite'}),moving),h('g',{className:'spiral-still'},still),
   h('circle',{className:'spiral-core',cx:0,cy:0,r:3}))
 }
-function loginBrandRail(){
+function loginStars(mirror=false){
  // Fixed, fine stars behind the spiral: deterministic positions avoid flicker on rerender.
  let seed=612207
  const random=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}
- const stars=Array.from({length:48},(_,i)=>h('span',{key:i,className:'login-star',style:{left:(random()*98+1)+'%',top:(random()*98+1)+'%',width:i%11===0?'2px':'1px',height:i%11===0?'2px':'1px',opacity:(.22+random()*.43).toFixed(2)}}))
- return box('brandrail',h('div',{className:'login-stars','aria-hidden':true},stars),radarArt(),h('strong',{className:'login-wordmark'},'EduRadar'))
+ const stars=Array.from({length:48},(_,i)=>{
+  const x=random()*98+1,y=random()*98+1,size=i%11===0?'2.5px':'1.5px'
+  return h('span',{key:i,className:'login-star',style:{left:(mirror?100-x:x)+'%',top:(mirror?100-y:y)+'%',width:size,height:size,opacity:(.35+random()*.42).toFixed(2)}})
+ })
+ return h('div',{className:'login-stars','aria-hidden':true},stars)
+}
+function loginBrandRail(){
+ return box('brandrail',loginStars(),radarArt(),h('strong',{className:'login-wordmark'},'EduRadar'))
 }
 function loginPage(){
  if(page==='Manager login'||page==='Manager recovery')return managerEntry()
@@ -208,11 +214,9 @@ function loginPage(){
  if(!result)await enterFaculty()
  })
  return box('entry',loginBrandRail(),
- box('authside',box('auth',sm('FACULTY PORTAL'),title(login?greeting():page),
- form(signIn,!reset&&emailField(),(login||reset)&&passwordField('password',login?'Password':'New password (8+ characters)'),submit(login?'Sign in':reset?'Update password':'Send recovery link',!client),login&&box('auth-links',link('Forgot password?',()=>go('Recover account')),link('Register as faculty',()=>go('Faculty registration')))),
+ box('authside',loginStars(true),radarArt(true),box('auth',sm('FACULTY PORTAL'),title(login?greeting():page),
+ form(signIn,!reset&&emailField(),(login||reset)&&passwordField('password',login?'Password':'New password (8+ characters)'),submit(login?'Sign in':reset?'Update password':'Send recovery link',!client),login&&box('auth-links',link('Forgot password?',()=>go('Recover account')),link('Register as faculty',()=>go('Faculty registration')),link('Manager login',()=>go('Manager login')),link('Admin login',()=>go('Admin login')))),
  !login&&link('Back to login',()=>go('Faculty login')),
- login&&btn('Manager login',()=>go('Manager login'),'admin-entry'),
- login&&btn('Admin login',()=>go('Admin login'),'admin-entry'),
  !client&&txt('Connection library unavailable. Check your internet connection and reload.'))))
 }
 
@@ -483,7 +487,7 @@ function render(){
  const view=JSON.stringify([page,ci,page==='Student profile'?person:null,session?.manager?managerTab:null,session?.manager?managerSection:null])
  if(renderedView!==null&&view!==renderedView&&motionAllowed()){
   // Keep the sidebar and the SVG spiral stable; only the incoming page content fades.
-  mount.querySelector('.authside, .content main, .setup')?.animate?.(
+  mount.querySelector('.auth, .content main, .setup')?.animate?.(
    [{opacity:.58},{opacity:1}],{duration:210,easing:'ease-out'})
  }
  renderedView=view
@@ -510,7 +514,7 @@ function managerEntry(){
  }catch(e){await client.auth.signOut({scope:'local'});throw e}
  })
  return box('entry',loginBrandRail(),
- box('authside',box('auth',sm('MANAGER'),title(page),form(sign,field('Manager email',req('email','',{type:'email',autoComplete:'email'})),!recover&&passwordField(),submit(recover?'Send recovery link':'Sign in as manager',!client),!recover&&box('auth-links',link('Forgot password?',()=>go('Manager recovery')))),recover&&link('Back to manager login',()=>go('Manager login')),btn('Back to faculty login',()=>go('Faculty login'),'admin-entry'))))
+ box('authside',loginStars(true),radarArt(true),box('auth',sm('MANAGER'),title(page),form(sign,field('Manager email',req('email','',{type:'email',autoComplete:'email'})),!recover&&passwordField(),submit(recover?'Send recovery link':'Sign in as manager',!client),!recover&&box('auth-links',link('Forgot password?',()=>go('Manager recovery')))),recover&&link('Back to manager login',()=>go('Manager login')),btn('Back to faculty login',()=>go('Faculty login'),'admin-entry'))))
 }
 let managerSections=[],managerFaculty=[],managerAssignments=[],managerSection=null,managerTab='Sections',managerGrid=[],managerDraft={},managerStudentEdit=null,managerFacultyEdit=null,facultySelection=new Set()
 function clearManagerState(){managerSections=[];managerFaculty=[];managerAssignments=[];managerStudents=[];managerGrid=[];managerPreview=null;managerSection=null;managerDraft={};managerStudentEdit=managerFacultyEdit=null;managerTab='Sections';facultySelection.clear()}
@@ -652,7 +656,7 @@ function adminEntry(){
  }
  })
  return box('entry',loginBrandRail(),
- box('authside',box('auth',sm('ADMINISTRATOR'),title(page),!EDU.adminEnabled&&sm('Administrator access is pending activation.'),
+ box('authside',loginStars(true),radarArt(true),box('auth',sm('ADMINISTRATOR'),title(page),!EDU.adminEnabled&&sm('Administrator access is pending activation.'),
  form(submitAdmin,field('Admin email',req('email','',{type:'email',autoComplete:'email'})),
  !recover&&passwordField('password','Password'),
  submit(recover?'Send recovery link':'Sign in as admin',!client||!EDU.adminEnabled),EDU.adminEnabled&&!recover&&box('auth-links',link('Forgot password?',()=>go('Admin recovery')))),
